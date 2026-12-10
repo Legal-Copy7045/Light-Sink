@@ -1,0 +1,195 @@
+"""Light entities for Cync strips, controlled over the Bluetooth mesh.
+
+The mesh sends no acknowledgement and Light-Sink does not subscribe to
+status reports (that can drop the link on some firmware), so state is
+assumed: it is whatever Light-Sink last sent, restored across restarts.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components.light import (
+    ATTR_BRIGHTNESS,
+    ATTR_COLOR_TEMP_KELVIN,
+    ATTR_EFFECT,
+    ATTR_RGB_COLOR,
+    ColorMode,
+    LightEntity,
+    LightEntityFeature,
+)
+from homeassistant.const import STATE_ON
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv, entity_platform
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
+
+from . import LightSinkConfigEntry
+from . import protocol
+from .const import (
+    CONF_HOME_ID,
+    CONF_SELECTED,
+    DEV_FIRMWARE,
+    DEV_MESH_ID,
+    DEV_NAME,
+    DEV_TYPE,
+    DOMAIN,
+    MAX_KELVIN,
+    MIN_KELVIN,
+    SERVICE_SET_SEGMENTS,
+)
+from .mesh import MeshError, MeshLink
+from .models import model_name
+
+_LOGGER = logging.getLogger(__name__)
+
+SET_SEGMENTS_SCHEMA = {
+    vol.Required("colors"): vol.All(cv.ensure_list, [vol.Any(cv.string, [vol.Coerce(int)])]),
+    vol.Optional("start", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
+    vol.Optional("segment_count"): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
+    vol.Optional("gradient"): cv.boolean,
+}
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: LightSinkConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    data = entry.runtime_data
+    selected = set(entry.options.get(CONF_SELECTED, entry.data.get(CONF_SELECTED, [])))
+    async_add_entities(
+        CyncMeshLight(data.link, entry.data[CONF_HOME_ID], device)
+        for device in data.devices
+        if device[DEV_MESH_ID] in selected
+    )
+
+    platform = entity_platform.async_get_current_platform()
+    platform.async_register_entity_service(
+        SERVICE_SET_SEGMENTS, SET_SEGMENTS_SCHEMA, "async_set_segments"
+    )
+
+
+class CyncMeshLight(LightEntity, RestoreEntity):
+    """One Cync light (or strip) reached through the shared mesh link."""
+
+    _attr_has_entity_name = True
+    _attr_name = None
+    _attr_assumed_state = True
+    _attr_should_poll = False
+    _attr_supported_color_modes = {ColorMode.COLOR_TEMP, ColorMode.RGB}
+    _attr_supported_features = LightEntityFeature.EFFECT
+    _attr_min_color_temp_kelvin = MIN_KELVIN
+    _attr_max_color_temp_kelvin = MAX_KELVIN
+    _attr_effect_list = list(protocol.EFFECT_LABELS)
+
+    def __init__(self, link: MeshLink, home_id: str, device: dict[str, Any]) -> None:
+        self._link = link
+        self._mesh_id: int = device[DEV_MESH_ID]
+        self._attr_unique_id = f"{home_id}-{self._mesh_id}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, self._attr_unique_id)},
+            name=f"{device[DEV_NAME]} (Light-Sink)",
+            manufacturer="GE Lighting (Cync)",
+            model=model_name(device[DEV_TYPE]),
+            sw_version=device.get(DEV_FIRMWARE) or None,
+        )
+        self._attr_is_on = None
+        self._attr_brightness = None
+        self._attr_color_mode = ColorMode.RGB
+        self._attr_rgb_color = None
+        self._attr_color_temp_kelvin = None
+        self._attr_effect = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is None:
+            return
+        self._attr_is_on = last.state == STATE_ON
+        attrs = last.attributes
+        self._attr_brightness = attrs.get(ATTR_BRIGHTNESS)
+        if attrs.get(ATTR_RGB_COLOR) and attrs.get("color_mode") == ColorMode.RGB:
+            self._attr_rgb_color = tuple(attrs[ATTR_RGB_COLOR])
+            self._attr_color_mode = ColorMode.RGB
+        elif attrs.get(ATTR_COLOR_TEMP_KELVIN):
+            self._attr_color_temp_kelvin = attrs[ATTR_COLOR_TEMP_KELVIN]
+            self._attr_color_mode = ColorMode.COLOR_TEMP
+        if attrs.get(ATTR_EFFECT) in protocol.EFFECT_LABELS:
+            self._attr_effect = attrs[ATTR_EFFECT]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"mesh_id": self._mesh_id}
+
+    async def _send(self, commands: list[protocol.Command]) -> None:
+        try:
+            await self._link.send(commands)
+        except MeshError as exc:
+            raise HomeAssistantError(f"{self.entity_id}: {exc}") from exc
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        target = self._mesh_id
+        cmds: list[protocol.Command] = []
+        if self._attr_is_on is not True or not kwargs:
+            cmds.append(protocol.power(target, True))
+
+        if (name := kwargs.get(ATTR_EFFECT)) is not None:
+            key = protocol.effect_key(name)
+            if key is None:
+                raise HomeAssistantError(f"Unknown effect: {name}")
+            cmds.append(protocol.effect(target, key))
+            self._attr_effect = protocol.effect_label(key)
+
+        if (colour := kwargs.get(ATTR_RGB_COLOR)) is not None:
+            cmds.append(protocol.rgb(target, *colour))
+            self._attr_rgb_color = tuple(colour)
+            self._attr_color_mode = ColorMode.RGB
+            self._attr_effect = None
+        elif (kelvin := kwargs.get(ATTR_COLOR_TEMP_KELVIN)) is not None:
+            cmds.append(protocol.colour_temp(target, kelvin))
+            self._attr_color_temp_kelvin = kelvin
+            self._attr_color_mode = ColorMode.COLOR_TEMP
+            self._attr_effect = None
+
+        if (level := kwargs.get(ATTR_BRIGHTNESS)) is not None:
+            cmds.append(protocol.brightness(target, protocol.ha_to_percent(level)))
+            self._attr_brightness = level
+
+        await self._send(cmds)
+        self._attr_is_on = True
+        if self._attr_brightness is None:
+            self._attr_brightness = 255
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._send([protocol.power(self._mesh_id, False)])
+        self._attr_is_on = False
+        self.async_write_ha_state()
+
+    async def async_set_segments(
+        self,
+        colors: list[Any],
+        start: int = 1,
+        segment_count: int | None = None,
+        gradient: bool | None = None,
+    ) -> None:
+        """Per-segment colours (experimental, unverified on hardware)."""
+        try:
+            parsed = [protocol.parse_colour(c) for c in colors]
+            cmds: list[protocol.Command] = []
+            if segment_count is not None:
+                cmds.append(protocol.segment_count(self._mesh_id, segment_count))
+            if gradient is not None:
+                cmds.append(protocol.gradient_mode(self._mesh_id, gradient))
+            cmds.extend(protocol.segments(self._mesh_id, parsed, start=start))
+        except ValueError as exc:
+            raise HomeAssistantError(str(exc)) from exc
+        await self._send(cmds)
+        self._attr_effect = None
+        self.async_write_ha_state()

@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.1.0 - 2026-12-10
+
+First version, not yet tried on the real lights.
+
+- Set up from Home Assistant's UI: log in to Cync once (email, password, emailed code), pick the home and the lights. The Cync password is not stored; the mesh key and device list are.
+- One shared Bluetooth connection into the Cync mesh, through Home Assistant's own Bluetooth (ESPHome proxies included). Picks the strongest node, reconnects once if the link drops, and lets go of the proxy slot after 5 idle minutes (adjustable).
+- New light entities, "<name> (Light-Sink)": on/off, brightness, colour, white temperature, and the strips' built-in effects and music modes. Existing Cync entities are untouched.
+- `light_sink.speed_test`: times connecting and sending, without changing any light.
+- `light_sink.set_segments` (experimental): per-segment colours on a strip.
+- Diagnostics with the mesh key and addresses removed.

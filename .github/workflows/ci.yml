@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements_test.txt
+      - name: Install
+        run: pip install -r requirements_test.txt
+      - name: Check manifest and translations
+        run: |
+          python - <<'PY'
+          import json, pathlib
+          base = pathlib.Path("custom_components/light_sink")
+          manifest = json.loads((base / "manifest.json").read_text())
+          version = pathlib.Path("VERSION").read_text().strip()
+          assert manifest["version"] == version, (manifest["version"], version)
+          assert json.loads((base / "strings.json").read_text()) == json.loads((base / "translations/en.json").read_text())
+          json.loads(pathlib.Path("hacs.json").read_text())
+          PY
+      - name: Tests
+        run: pytest -q
+
+  ci-result:
+    if: always()
+    needs: [tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All required jobs passed or were skipped
+        run: |
+          result="${{ needs.tests.result }}"
+          echo "tests: $result"
+          [ "$result" = "success" ] || [ "$result" = "skipped" ]

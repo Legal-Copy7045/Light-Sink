@@ -1,0 +1,72 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Log in to Cync",
+        "description": "Light-Sink logs in to your Cync account once, to copy the Bluetooth mesh key and the device list into Home Assistant. Your password is not stored. Cync will email you a code next.",
+        "data": {
+          "email": "Cync account email",
+          "password": "Cync password"
+        }
+      },
+      "code": {
+        "title": "Code from Cync",
+        "description": "Enter the code Cync just emailed you.",
+        "data": { "code": "Code" }
+      },
+      "home": {
+        "title": "Choose a Cync home",
+        "data": { "home": "Home" }
+      },
+      "devices": {
+        "title": "Choose the lights",
+        "description": "Found {count} Cync devices. Light-Sink adds a new light entity for each one ticked here. Your existing Cync entities are not changed.",
+        "data": { "selected_devices": "Lights" }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the Cync cloud. Try again.",
+      "code_refused": "Cync would not send a code to that email.",
+      "invalid_auth": "Wrong password or code.",
+      "cloud_error": "The Cync cloud returned an error. Try again."
+    },
+    "abort": {
+      "already_configured": "This Cync home is already set up.",
+      "no_homes": "No Cync homes were found on this account.",
+      "no_devices": "This Cync home has no Bluetooth devices.",
+      "cloud_error": "Could not read the home's devices from Cync."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Light-Sink options",
+        "data": {
+          "selected_devices": "Lights",
+          "idle_timeout": "Release the Bluetooth connection after this many idle seconds"
+        }
+      }
+    }
+  },
+  "services": {
+    "speed_test": {
+      "name": "Speed test",
+      "description": "Times connecting to the mesh and sending commands back to back. Sends to an unused mesh address, so no light changes.",
+      "fields": {
+        "config_entry_id": { "name": "Config entry", "description": "Which Light-Sink entry (only needed if there is more than one)." },
+        "commands": { "name": "Commands", "description": "How many commands to send." },
+        "fresh_connection": { "name": "Fresh connection", "description": "Drop any open connection first, so connect and login times are measured too." }
+      }
+    },
+    "set_segments": {
+      "name": "Set segments",
+      "description": "Experimental: colours individual segments of a Cync strip.",
+      "fields": {
+        "colors": { "name": "Colours", "description": "List of colours, '#rrggbb' or [r, g, b], from the start position onwards." },
+        "start": { "name": "Start", "description": "Position of the first colour (1-120)." },
+        "segment_count": { "name": "Segment count", "description": "Set how many segments the strip uses (1-120)." },
+        "gradient": { "name": "Gradient", "description": "Blend between segments instead of stepping." }
+      }
+    }
+  }
+}

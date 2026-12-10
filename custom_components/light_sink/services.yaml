@@ -1,0 +1,45 @@
+speed_test:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: light_sink
+    commands:
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 500
+          mode: box
+    fresh_connection:
+      default: true
+      selector:
+        boolean:
+
+set_segments:
+  target:
+    entity:
+      integration: light_sink
+      domain: light
+  fields:
+    colors:
+      required: true
+      example: '["#ff0000", "#000000", "#ffb81c"]'
+      selector:
+        object:
+    start:
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 120
+          mode: box
+    segment_count:
+      selector:
+        number:
+          min: 1
+          max: 120
+          mode: box
+    gradient:
+      selector:
+        boolean:

@@ -1,0 +1,14 @@
+{
+  "domain": "light_sink",
+  "name": "Light-Sink",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://github.com/Legal-Copy7045/light-sink",
+  "integration_type": "hub",
+  "iot_class": "assumed_state",
+  "issue_tracker": "https://github.com/Legal-Copy7045/light-sink/issues",
+  "loggers": ["custom_components.light_sink", "cync_lan"],
+  "requirements": ["cync-lan==0.16.2"],
+  "version": "0.1.0"
+}
