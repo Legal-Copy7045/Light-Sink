@@ -124,3 +124,24 @@ async def test_diagnostics_hide_credentials(hass: HomeAssistant, loaded):
     diag = await async_get_config_entry_diagnostics(hass, loaded)
     text = repr(diag)
     assert "ABCDEF012345" not in text and "424242" not in text and "AA:BB:CC" not in text
+
+
+async def test_send_raw_service(hass: HomeAssistant, loaded):
+    await hass.services.async_call(
+        DOMAIN, "send_raw",
+        {"entity_id": ENTITY, "messages": [{"opcode": "F7", "data": "4E FF 04"}, {"opcode": "E2", "data": [7, 4, 3, 0]}]},
+        blocking=True,
+    )
+    assert sent(loaded.runtime_data.link) == [
+        protocol.Command(12, 0xF7, b"\x4e\xff\x04"), protocol.Command(12, 0xE2, bytes([7, 4, 3, 0]))
+    ]
+
+
+async def test_send_raw_refuses_wifi_opcode(hass: HomeAssistant, loaded):
+    from homeassistant.exceptions import HomeAssistantError
+
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            DOMAIN, "send_raw", {"entity_id": ENTITY, "messages": [{"opcode": "F6", "data": "00"}]}, blocking=True
+        )
+    loaded.runtime_data.link.send.assert_not_awaited()

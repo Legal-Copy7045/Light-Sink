@@ -191,3 +191,44 @@ def parse_colour(value: object) -> tuple[int, int, int]:
             raise ValueError(f"colour channels must be 0-255: {value!r}")
         return (r, g, b)
     raise ValueError(f"not a colour: {value!r}")
+
+
+# Opcodes the raw test action may send. Light-only commands: power, level and
+# colour, light run mode (effects) and vendor settings (segments, indicator).
+# Anything that could re-provision or reset a device (Wi-Fi credentials 0xF6,
+# Telink kick-out/reset, mesh credential changes) is refused.
+RAW_ALLOWED_OPCODES = frozenset({OP_SET_POWER, 0xD2, OP_LIGHT_RUN_MODE, OP_SET_LEVEL, OP_VENDOR_SETTINGS})
+MAX_PAYLOAD = 10  # bytes after the vendor id in one 20-byte mesh packet
+
+
+def parse_hex_bytes(value: object) -> bytes:
+    """'4E FF 04', '4eff04', '0x4E,0xFF,0x04' or [78, 255, 4] -> bytes."""
+    if isinstance(value, (list, tuple)):
+        out = [int(v, 0) if isinstance(v, str) else int(v) for v in value]
+    else:
+        tokens = [t[2:] if t.lower().startswith("0x") else t for t in str(value).replace(",", " ").split()]
+        if len(tokens) == 1 and len(tokens[0]) > 2:
+            if len(tokens[0]) % 2:
+                raise ValueError(f"odd number of hex digits: {value!r}")
+            tokens = [tokens[0][i : i + 2] for i in range(0, len(tokens[0]), 2)]
+        if any(not 1 <= len(t) <= 2 for t in tokens):
+            raise ValueError(f"not hex bytes: {value!r}")
+        try:
+            out = [int(t, 16) for t in tokens]
+        except ValueError as exc:
+            raise ValueError(f"not hex bytes: {value!r}") from exc
+    if not all(0 <= b <= 255 for b in out):
+        raise ValueError(f"byte values must be 0-255: {value!r}")
+    return bytes(out)
+
+
+def raw(target: int, opcode: object, data: object) -> Command:
+    """A raw command for testing, limited to light opcodes and one packet."""
+    op = int(opcode, 16) if isinstance(opcode, str) else int(opcode)
+    if op not in RAW_ALLOWED_OPCODES:
+        allowed = ", ".join(f"0x{o:02X}" for o in sorted(RAW_ALLOWED_OPCODES))
+        raise ValueError(f"opcode 0x{op:02X} is not allowed (allowed: {allowed})")
+    payload = parse_hex_bytes(data)
+    if len(payload) > MAX_PAYLOAD:
+        raise ValueError(f"payload is {len(payload)} bytes; one packet holds {MAX_PAYLOAD}")
+    return Command(target, op, payload)

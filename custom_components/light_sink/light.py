@@ -41,6 +41,7 @@ from .const import (
     DOMAIN,
     MAX_KELVIN,
     MIN_KELVIN,
+    SERVICE_SEND_RAW,
     SERVICE_SET_SEGMENTS,
 )
 from .mesh import MeshError, MeshLink
@@ -53,6 +54,16 @@ SET_SEGMENTS_SCHEMA = {
     vol.Optional("start", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
     vol.Optional("segment_count"): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
     vol.Optional("gradient"): cv.boolean,
+}
+
+
+SEND_RAW_SCHEMA = {
+    vol.Required("messages"): vol.All(
+        cv.ensure_list,
+        [vol.Schema({vol.Required("opcode"): vol.Any(cv.string, vol.Coerce(int)), vol.Optional("data", default=""): vol.Any(cv.string, [vol.Coerce(int)])})],
+        vol.Length(min=1, max=64),
+    ),
+    vol.Optional("delay", default=0.0): vol.All(vol.Coerce(float), vol.Range(min=0, max=5)),
 }
 
 
@@ -72,6 +83,9 @@ async def async_setup_entry(
     platform = entity_platform.async_get_current_platform()
     platform.async_register_entity_service(
         SERVICE_SET_SEGMENTS, SET_SEGMENTS_SCHEMA, "async_set_segments"
+    )
+    platform.async_register_entity_service(
+        SERVICE_SEND_RAW, SEND_RAW_SCHEMA, "async_send_raw"
     )
 
 
@@ -193,3 +207,16 @@ class CyncMeshLight(LightEntity, RestoreEntity):
         await self._send(cmds)
         self._attr_effect = None
         self.async_write_ha_state()
+
+    async def async_send_raw(self, messages: list[dict[str, Any]], delay: float = 0.0) -> None:
+        """Testing aid: send raw mesh commands to this light (light opcodes only)."""
+        try:
+            cmds = [protocol.raw(self._mesh_id, m["opcode"], m.get("data", "")) for m in messages]
+        except (ValueError, TypeError) as exc:
+            raise HomeAssistantError(str(exc)) from exc
+        for cmd in cmds:
+            _LOGGER.info("%s raw: op 0x%02X data %s", self.entity_id, cmd.opcode, cmd.data.hex(" "))
+        try:
+            await self._link.send(cmds, pace=delay)
+        except MeshError as exc:
+            raise HomeAssistantError(f"{self.entity_id}: {exc}") from exc

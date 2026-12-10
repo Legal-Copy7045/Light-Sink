@@ -111,3 +111,34 @@ def test_parse_colour(value, expected):
 def test_parse_colour_rejects(value):
     with pytest.raises(ValueError):
         protocol.parse_colour(value)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("4E FF 04", b"\x4e\xff\x04"),
+        ("4eff04", b"\x4e\xff\x04"),
+        ("0x4E,0xFF,0x04", b"\x4e\xff\x04"),
+        ([78, 255, 4], b"\x4e\xff\x04"),
+        ("", b""),
+    ],
+)
+def test_parse_hex_bytes(value, expected):
+    assert protocol.parse_hex_bytes(value) == expected
+
+
+@pytest.mark.parametrize("value", ["4ef", "zz", "123 4", [256]])
+def test_parse_hex_bytes_rejects(value):
+    with pytest.raises(ValueError):
+        protocol.parse_hex_bytes(value)
+
+
+def test_raw_allows_light_opcodes_only():
+    cmd = protocol.raw(40, "F7", "4E FF 04")
+    assert (cmd.target, cmd.opcode, cmd.data) == (40, 0xF7, b"\x4e\xff\x04")
+    assert protocol.raw(40, 0xE2, [7, 4, 3, 0]).opcode == 0xE2
+    for forbidden in ("F6", "E3", 0x00):
+        with pytest.raises(ValueError):
+            protocol.raw(40, forbidden, "00")
+    with pytest.raises(ValueError):
+        protocol.raw(40, "F7", "00" * 11)

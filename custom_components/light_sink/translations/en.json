@@ -95,6 +95,20 @@
           "description": "Blend between segments instead of stepping."
         }
       }
+    },
+    "send_raw": {
+      "name": "Send raw (testing)",
+      "description": "Testing aid: sends raw Cync mesh commands to this light. Only light opcodes (0xD0, 0xD2, 0xE2, 0xF0, 0xF7) are allowed; one packet holds up to 10 data bytes.",
+      "fields": {
+        "messages": {
+          "name": "Messages",
+          "description": "List of {opcode, data}: opcode as hex ('F7'), data as hex bytes ('4E FF 04')."
+        },
+        "delay": {
+          "name": "Delay",
+          "description": "Seconds to wait between messages."
+        }
+      }
     }
   }
 }
