@@ -2,7 +2,7 @@
 
 import struct
 
-from cync_lan.ble_mesh import CONTROL_CHAR, PAIRING_CHAR, BleMeshSession
+from cync_lan.ble_mesh import BleMeshSession
 
 from custom_components.light_sink.ble_capture import (
     RECEIVED,
