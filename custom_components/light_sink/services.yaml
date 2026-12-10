@@ -43,6 +43,22 @@ set_segments:
     gradient:
       selector:
         boolean:
+    repeats:
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 5
+          mode: box
+    delay:
+      default: 0.4
+      selector:
+        number:
+          min: 0
+          max: 2
+          step: 0.05
+          unit_of_measurement: s
+          mode: box
 
 send_raw:
   target:

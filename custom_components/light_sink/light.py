@@ -54,6 +54,8 @@ SET_SEGMENTS_SCHEMA = {
     vol.Optional("start", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
     vol.Optional("segment_count"): vol.All(vol.Coerce(int), vol.Range(min=1, max=120)),
     vol.Optional("gradient"): cv.boolean,
+    vol.Optional("repeats", default=2): vol.All(vol.Coerce(int), vol.Range(min=1, max=5)),
+    vol.Optional("delay", default=0.4): vol.All(vol.Coerce(float), vol.Range(min=0, max=2)),
 }
 
 
@@ -192,8 +194,15 @@ class CyncMeshLight(LightEntity, RestoreEntity):
         start: int = 1,
         segment_count: int | None = None,
         gradient: bool | None = None,
+        repeats: int = 2,
+        delay: float = 0.4,
     ) -> None:
-        """Per-segment colours (experimental, unverified on hardware)."""
+        """Per-segment colours.
+
+        Confirmed on a 21-segment strip. Packets are paced (`delay` seconds
+        apart) and the whole set is sent `repeats` times, because the mesh
+        drops back-to-back packets and occasionally single ones.
+        """
         try:
             parsed = [protocol.parse_colour(c) for c in colors]
             cmds: list[protocol.Command] = []
@@ -202,9 +211,13 @@ class CyncMeshLight(LightEntity, RestoreEntity):
             if gradient is not None:
                 cmds.append(protocol.gradient_mode(self._mesh_id, gradient))
             cmds.extend(protocol.segments(self._mesh_id, parsed, start=start))
+            cmds = protocol.with_repeats(cmds, repeats)
         except ValueError as exc:
             raise HomeAssistantError(str(exc)) from exc
-        await self._send(cmds)
+        try:
+            await self._link.send(cmds, pace=delay)
+        except MeshError as exc:
+            raise HomeAssistantError(f"{self.entity_id}: {exc}") from exc
         self._attr_effect = None
         self.async_write_ha_state()
 

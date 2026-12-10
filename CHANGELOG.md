@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 - 2026-12-10
+
+- Per-segment colours now work: `light_sink.set_segments` was writing every packet to segments 1-2. The byte after 0x4E is the first segment of the packet; with that fixed, all 21 segments of the pantry strip were set individually.
+- `set_segments` spaces packets 0.4 s apart and sends everything twice by default (new `delay` and `repeats` options), because the mesh drops back-to-back packets and occasionally single ones.
+- Added a decoder for phone Bluetooth captures of the Cync app (not yet exposed as an action).
+
 ## 0.3.1 - 2026-12-10
 
 - `light_sink.capture_report` also lists packet-type counts and every command the cloud sent the strip, so commands in an unexpected format show up. Device logins are still never returned.

@@ -76,7 +76,7 @@
     },
     "set_segments": {
       "name": "Set segments",
-      "description": "Experimental: colours individual segments of a Cync strip.",
+      "description": "Colours individual segments of a Cync strip (confirmed on a 21-segment strip; the Cync app's Segment Control shows fewer, larger groups).",
       "fields": {
         "colors": {
           "name": "Colours",
@@ -93,6 +93,14 @@
         "gradient": {
           "name": "Gradient",
           "description": "Blend between segments instead of stepping."
+        },
+        "repeats": {
+          "name": "Repeats",
+          "description": "Send everything this many times; the mesh occasionally drops a packet."
+        },
+        "delay": {
+          "name": "Delay",
+          "description": "Seconds between packets; back-to-back packets get lost."
         }
       }
     },

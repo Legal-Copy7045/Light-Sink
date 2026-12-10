@@ -158,7 +158,10 @@ def segments(
     """Per-segment colours, two segments per packet.
 
     `colours[0]` goes to position `start`, the next to `start + 1` and so on.
-    An odd final packet is padded with 0xFF bytes, as the Cync app does.
+    Layout per packet: [0x4E, first, pos, R, G, B, pos, R, G, B]. Confirmed on
+    hardware: the byte after 0x4E is the first segment the packet writes (with
+    it fixed at 1, every packet overwrote segments 1-2). An odd final packet is
+    padded with 0xFF bytes.
     """
     if not colours:
         raise ValueError("no segment colours given")
@@ -169,13 +172,23 @@ def segments(
         )
     out: list[Command] = []
     for i in range(0, len(colours), SEGMENTS_PER_PACKET):
-        body = bytearray([SUB_MULTICOLOR, 0x01])
+        body = bytearray([SUB_MULTICOLOR, start + i])
         for offset, colour in enumerate(colours[i : i + SEGMENTS_PER_PACKET]):
             r, g, b = (max(0, min(255, int(c))) for c in colour)
             body += bytes([start + i + offset, r, g, b])
         body += b"\xff" * (2 + 4 * SEGMENTS_PER_PACKET - len(body))
         out.append(Command(target, OP_VENDOR_SETTINGS, bytes(body)))
     return out
+
+
+def with_repeats(commands: list[Command], repeats: int) -> list[Command]:
+    """Send the whole list `repeats` times.
+
+    The mesh sends no acknowledgement and segment packets are lost now and
+    then (seen on hardware); writing a segment twice is harmless, so
+    repeating the list is the cheap fix.
+    """
+    return list(commands) * max(1, repeats)
 
 
 def parse_colour(value: object) -> tuple[int, int, int]:

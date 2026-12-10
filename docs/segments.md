@@ -1,5 +1,7 @@
 # Strip segments: what testing has shown (10 Dec 2026)
 
+**Working:** the pantry strip has 21 addressable segments, and all 21 were set individually (three rainbows end to end).
+
 Tested on a Cync Full Color Dynamic Effects strip (the Cync app's Segment Control shows 7 segments for it).
 Message: opcode 0xF7, payload `4E <byte2> <pos> R G B <pos> R G B` (cync-lan's layout).
 
@@ -10,9 +12,13 @@ Message: opcode 0xF7, payload `4E <byte2> <pos> R G B <pos> R G B` (cync-lan's l
 - Messages sent back to back are lost; 0.35-0.4 s between messages worked.
 - With segment count 4 the strip repeated a 4-segment pattern along its length (about 6 LEDs per segment),
   with every other copy dimmer.
-- Segments 5-7 have not shown up yet (open question; the last paced test was not checked).
+- Segment count 21 covers the whole pantry strip (the Cync app's Segment Control shows 7, which seems to group them).
+- Even with 0.4 s pacing, a few packets in a long run were lost (positions 13-16 twice running), so every
+  packet is now sent twice by default; a third resend fixed the gap. Writing a segment twice is harmless.
+- Mixed colours look off on these LEDs (yellow greenish, orange and magenta pinkish); the bytes are right.
 - The Cync app's Segment Control works only over Bluetooth, so a cloud passthrough capture cannot see it.
 - A plain colour or white command returns the strip to normal.
 
-Next: check segments 5-7 alone with pacing; then update `protocol.segments` to put the start segment in
-byte 2 and pace messages in `set_segments`.
+Done in 0.4.0: `protocol.segments` puts the first segment in byte 2; `set_segments` paces packets
+(0.4 s) and sends everything twice. Next: per-strip segment counts (the top strips may differ), colour
+correction, and chase frames for the show engine.

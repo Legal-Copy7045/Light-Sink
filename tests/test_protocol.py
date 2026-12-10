@@ -62,12 +62,12 @@ def test_segments_two_per_packet_and_padding():
     assert len(cmds) == 2
     assert all(c.opcode == 0xF7 and c.target == 7 for c in cmds)
     assert cmds[0].data == bytes([0x4E, 1, 1, 255, 0, 0, 2, 0, 0, 0])
-    assert cmds[1].data == bytes([0x4E, 1, 3, 255, 184, 28, 0xFF, 0xFF, 0xFF, 0xFF])
+    assert cmds[1].data == bytes([0x4E, 3, 3, 255, 184, 28, 0xFF, 0xFF, 0xFF, 0xFF])
 
 
 def test_segments_start_offset_and_bounds():
     cmds = protocol.segments(7, [(1, 2, 3)] * 2, start=119)
-    assert cmds[0].data[2] == 119 and cmds[0].data[6] == 120
+    assert cmds[0].data[1] == 119 and cmds[0].data[2] == 119 and cmds[0].data[6] == 120
     with pytest.raises(ValueError):
         protocol.segments(7, [(1, 2, 3)] * 2, start=120)
     with pytest.raises(ValueError):
@@ -142,3 +142,20 @@ def test_raw_allows_light_opcodes_only():
             protocol.raw(40, forbidden, "00")
     with pytest.raises(ValueError):
         protocol.raw(40, "F7", "00" * 11)
+
+
+def test_matches_the_packets_that_worked_on_hardware():
+    rainbow = [(255, 0, 0), (255, 128, 0), (255, 255, 0), (0, 255, 0), (0, 255, 255), (0, 0, 255), (255, 0, 255)]
+    sent = [c.data.hex(" ").upper() for c in protocol.segments(87, rainbow)]
+    assert sent == [
+        "4E 01 01 FF 00 00 02 FF 80 00",
+        "4E 03 03 FF FF 00 04 00 FF 00",
+        "4E 05 05 00 FF FF 06 00 00 FF",
+        "4E 07 07 FF 00 FF FF FF FF FF",
+    ]
+
+
+def test_with_repeats():
+    cmds = protocol.segments(1, [(1, 1, 1)] * 3)
+    assert protocol.with_repeats(cmds, 2) == cmds + cmds
+    assert protocol.with_repeats(cmds, 0) == cmds

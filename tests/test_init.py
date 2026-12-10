@@ -94,10 +94,9 @@ async def test_set_segments_service(hass: HomeAssistant, loaded):
         {"entity_id": ENTITY, "colors": ["#ff0000", [0, 0, 0], "#ffb81c"], "segment_count": 3},
         blocking=True,
     )
-    assert sent(loaded.runtime_data.link) == [
-        protocol.segment_count(12, 3),
-        *protocol.segments(12, [(255, 0, 0), (0, 0, 0), (255, 184, 28)]),
-    ]
+    once = [protocol.segment_count(12, 3), *protocol.segments(12, [(255, 0, 0), (0, 0, 0), (255, 184, 28)])]
+    assert sent(loaded.runtime_data.link) == once * 2
+    assert loaded.runtime_data.link.send.await_args.kwargs["pace"] == 0.4
 
 
 async def test_speed_test_uses_an_unused_address(hass: HomeAssistant, loaded):
