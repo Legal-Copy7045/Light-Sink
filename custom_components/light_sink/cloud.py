@@ -31,7 +31,34 @@ class CyncCloudError(Exception):
 
 
 class CyncAuthError(CyncCloudError):
-    """Wrong password or code."""
+    """Cync refused the login. `password_wrong` tells a bad password from a bad code."""
+
+    def __init__(self, message: str, *, password_wrong: bool = False) -> None:
+        super().__init__(message)
+        self.password_wrong = password_wrong
+
+
+PASSWORD_ERROR_CODE = 4001007  # {"error": {"msg": "password error", "code": 4001007}}
+
+
+def clean_code(text: str) -> str:
+    """Keep only the digits of a pasted code.
+
+    Codes copied out of an email often carry invisible characters (zero-width
+    spaces, non-breaking spaces) or a label, which Cync then rejects.
+    """
+    return "".join(ch for ch in str(text) if ch in string.digits)
+
+
+def login_error(status: int, data: Any) -> CyncAuthError:
+    """Turn a refused login into an error that says what Cync said."""
+    if isinstance(data, dict) and isinstance(data.get("error"), dict):
+        err = data["error"]
+        msg = str(err.get("msg") or "error")
+        code = err.get("code")
+        wrong_password = code == PASSWORD_ERROR_CODE or "password" in msg.casefold()
+        return CyncAuthError(f"{msg} ({code})", password_wrong=wrong_password)
+    return CyncAuthError(f"HTTP {status}")
 
 
 def normalise_mac(value: str) -> str:
@@ -152,17 +179,18 @@ class CyncCloud:
             "corp_id": CORP_ID,
             "email": email,
             "password": password[:PASSWORD_MAX_LENGTH],
-            "two_factor": code.strip(),
+            "two_factor": clean_code(code),
             "resource": "".join(random.choices(string.ascii_lowercase, k=16)),
         }
         async with self._session.post(
             f"{API_BASE}user_auth/two_factor", json=payload, timeout=TIMEOUT
         ) as resp:
-            data = await resp.json(content_type=None)
+            try:
+                data = await resp.json(content_type=None)
+            except ValueError:
+                data = None
             if resp.status >= 400 or not isinstance(data, dict) or "access_token" not in data:
-                raise CyncAuthError(
-                    _error_text(data) if isinstance(data, dict) else f"HTTP {resp.status}"
-                )
+                raise login_error(resp.status, data)
         self._token = str(data["access_token"])
         self._user_id = str(data["user_id"])
 

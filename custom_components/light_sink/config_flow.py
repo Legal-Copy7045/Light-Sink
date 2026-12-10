@@ -26,7 +26,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import selector
 
-from .cloud import CyncAuthError, CyncCloud, CyncCloudError, parse_home
+from .cloud import CyncAuthError, CyncCloud, CyncCloudError, clean_code, parse_home
 from .const import (
     CONF_DEVICES,
     CONF_HOME_ID,
@@ -93,8 +93,10 @@ class LightSinkConfigFlow(ConfigFlow, domain=DOMAIN):
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         return LightSinkOptionsFlow()
 
-    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None, errors: dict[str, str] | None = None
+    ) -> ConfigFlowResult:
+        errors = dict(errors or {})
         if user_input is not None:
             self._email = user_input[CONF_EMAIL].strip()
             self._password = user_input[CONF_PASSWORD]
@@ -112,7 +114,7 @@ class LightSinkConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema(
                 {
-                    vol.Required(CONF_EMAIL): selector.TextSelector(
+                    vol.Required(CONF_EMAIL, default=self._email or vol.UNDEFINED): selector.TextSelector(
                         selector.TextSelectorConfig(type=selector.TextSelectorType.EMAIL)
                     ),
                     vol.Required(CONF_PASSWORD): selector.TextSelector(
@@ -125,13 +127,23 @@ class LightSinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_code(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
+        reason = ""
         if user_input is not None:
             assert self._cloud and self._email and self._password is not None
+            code = clean_code(user_input[CONF_CODE])
             try:
-                await self._cloud.login(self._email, self._password, user_input[CONF_CODE])
+                if not code:
+                    raise CyncAuthError("no digits in the code")
+                await self._cloud.login(self._email, self._password, code)
                 self._homes = await self._cloud.homes()
-            except CyncAuthError:
-                errors["base"] = "invalid_auth"
+            except CyncAuthError as exc:
+                _LOGGER.warning("Cync refused the login: %s", exc)
+                if exc.password_wrong:
+                    # The code is spent with a failed login; start again from the password.
+                    self._password = None
+                    return await self.async_step_user(errors={"base": "invalid_password"})
+                errors["base"] = "code_rejected"
+                reason = f"Cync said: {exc}"
             except CyncCloudError:
                 errors["base"] = "cloud_error"
             except Exception:  # noqa: BLE001
@@ -149,6 +161,7 @@ class LightSinkConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="code",
             data_schema=vol.Schema({vol.Required(CONF_CODE): str}),
             errors=errors,
+            description_placeholders={"reason": reason},
         )
 
     async def async_step_home(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

@@ -2,6 +2,8 @@ import pytest
 
 from custom_components.light_sink.cloud import (
     CyncCloudError,
+    clean_code,
+    login_error,
     homes_from_subscriptions,
     mesh_id_from_device_id,
     normalise_mac,
@@ -93,3 +95,17 @@ def test_parsed_credentials_work_with_cync_lan():
     name, password = mesh_credentials_from_home(HOME)
     result = parse_home(HOME, PROPERTIES)
     assert (result["mesh_name"], result["mesh_password"]) == (name, password)
+
+
+def test_clean_code():
+    assert clean_code("\u200b012345\u200b") == "012345"
+    assert clean_code(" 012 345 ") == "012345"
+    assert clean_code("Code: 012345") == "012345"
+
+
+def test_login_error_tells_password_from_code():
+    pw = login_error(400, {"error": {"msg": "password error", "code": 4001007}})
+    assert pw.password_wrong and str(pw) == "password error (4001007)"
+    code = login_error(400, {"error": {"msg": "two factor code error", "code": 4041011}})
+    assert not code.password_wrong
+    assert str(login_error(502, None)) == "HTTP 502"

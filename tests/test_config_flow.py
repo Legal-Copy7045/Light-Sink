@@ -52,16 +52,42 @@ async def test_full_flow_stores_mesh_credentials_not_password(hass: HomeAssistan
     assert "pw-synthetic" not in flat and "someone@example.invalid" not in flat
 
 
-async def test_wrong_code_shows_error(hass: HomeAssistant):
+async def test_wrong_code_shows_what_cync_said(hass: HomeAssistant):
     cloud = fake_cloud()
-    cloud.login.side_effect = CyncAuthError("password error")
+    cloud.login.side_effect = CyncAuthError("code error (4041011)")
     with patch(CLOUD, return_value=cloud):
         result = await start(hass)
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"email": "a@example.invalid", "password": "x"}
         )
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "1"})
-    assert result["step_id"] == "code" and result["errors"] == {"base": "invalid_auth"}
+    assert result["step_id"] == "code" and result["errors"] == {"base": "code_rejected"}
+    assert result["description_placeholders"]["reason"] == "Cync said: code error (4041011)"
+
+
+async def test_wrong_password_goes_back_to_the_password(hass: HomeAssistant):
+    cloud = fake_cloud()
+    cloud.login.side_effect = CyncAuthError("password error (4001007)", password_wrong=True)
+    with patch(CLOUD, return_value=cloud):
+        result = await start(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"email": "a@example.invalid", "password": "x"}
+        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "1"})
+    assert result["step_id"] == "user" and result["errors"] == {"base": "invalid_password"}
+
+
+async def test_pasted_code_is_cleaned(hass: HomeAssistant):
+    cloud = fake_cloud()
+    with patch(CLOUD, return_value=cloud):
+        result = await start(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"email": "a@example.invalid", "password": "x"}
+        )
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"code": "\u200b 012\u00a0345\n"}
+        )
+    cloud.login.assert_awaited_once_with("a@example.invalid", "x", "012345")
 
 
 async def test_choose_between_homes(hass: HomeAssistant):

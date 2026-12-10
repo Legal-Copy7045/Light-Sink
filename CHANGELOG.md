@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 2026-12-10
+
+- Login: a rejected code now shows what Cync actually said, and is logged (no secrets). A wrong password sends you back to re-enter it instead of blaming the code.
+- Pasted codes are cleaned to digits only, so invisible characters copied from the email no longer break them.
+
 ## 0.1.0 - 2026-12-10
 
 First version, not yet tried on the real lights.
