@@ -44,7 +44,7 @@ data:
   segment_counts: {light.kitchen_left_strip_light_sink: 21, light.kitchen_right_strip_light_sink: 21}
 ```
 
-Strips are restored to their existing Cync entity's state at the end of the show (found by device name), other lights to how they were just before it.
+Every light is restored to how it was just before the show (strips from their existing Cync entity, found by device name).
 
 ## Privacy and security
 

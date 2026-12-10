@@ -4,12 +4,13 @@ Strips get only what changed each frame, over the shared Bluetooth link.
 Other lights (e.g. Matter under-cabinet bars) get light.turn_on/turn_off with
 no transition, fired without waiting so every zone changes together.
 
-Afterwards every light is put back:
-- other lights from a snapshot taken just before the show;
+Afterwards every light is put back to a snapshot taken just before the show:
+- other lights from their own state;
 - strips from their "real" entity (the existing Cync integration's light for
-  the same device, found by device name). A show never changes that entity,
-  so if something like a dimmer-follow automation moved it during the show,
-  the strip ends up where it should be now, not where it was.
+  the same device, found by device name), falling back to Light-Sink's own
+  last state. The snapshot must be taken first: the strips report their
+  state to the Cync cloud, so that entity follows the show (seen on hardware)
+  and reading it afterwards would "restore" the show's last frame.
 """
 
 from __future__ import annotations
@@ -102,6 +103,7 @@ class ShowRunner:
     ) -> dict[str, Any]:
         link = self.entry.runtime_data.link
         snapshot = {e: self.hass.states.get(e) for e in lights}
+        strip_snapshot = {s: self._source_state(s) for s in strips}
         strip_state = {s: StripState() for s in strips}
         light_last: dict[str, Look] = {}
 
@@ -138,7 +140,7 @@ class ShowRunner:
                 await apply(final, repeat=2)
         finally:
             if restore:
-                await self._restore(strips, lights, snapshot)
+                await self._restore(strips, lights, snapshot, strip_snapshot)
         return {
             "frames": len(frames),
             "sent": report.sent if report else 0,
@@ -174,7 +176,11 @@ class ShowRunner:
         )
 
     async def _restore(
-        self, strips: list[str], lights: list[str], snapshot: dict[str, State | None]
+        self,
+        strips: list[str],
+        lights: list[str],
+        snapshot: dict[str, State | None],
+        strip_snapshot: dict[str, State | None],
     ) -> None:
         for entity_id in lights:
             state = snapshot.get(entity_id)
@@ -185,9 +191,8 @@ class ShowRunner:
             entity = entities.get(entity_id)
             if entity is None:
                 continue
-            source = self._source_state(entity_id)
             try:
-                await entity.async_restore_from(source)
+                await entity.async_restore_from(strip_snapshot.get(entity_id))
             except HomeAssistantError as exc:
                 _LOGGER.warning("Could not restore %s after the show: %s", entity_id, exc)
 

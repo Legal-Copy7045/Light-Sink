@@ -39,6 +39,13 @@ async def test_show_plays_and_restores(hass: HomeAssistant, loaded):  # noqa: F8
     )
     hass.states.async_set(SOURCE, "on", {"color_mode": "color_temp", "color_temp_kelvin": 4000, "brightness": 128})
 
+    # The strip reports the show to the cloud, so its "real" entity follows
+    # the show; restoring must use the state from before the show.
+    async def follow_show(*_a, **_k):
+        hass.states.async_set(SOURCE, "on", {"color_mode": "rgb", "rgb_color": [255, 150, 0], "brightness": 255})
+        return 1
+
+    link.send.side_effect = follow_show
     with patch("custom_components.light_sink.show.asyncio.sleep", _instant):
         result = await hass.services.async_call(
             DOMAIN, "play_show",

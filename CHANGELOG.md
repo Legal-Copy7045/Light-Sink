@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 - 2026-12-10
+
+- Fix: after a show the top strips were left in the show's last frame. The strips report their state to the Cync cloud, so their Cync entities follow the show; strips are now restored from a snapshot taken before the show starts, like the other lights.
+
 ## 0.6.0 - 2026-12-10
 
 - New show `penguins_goal_solid`: the Penguins goal show using whole-light commands only (red strobe, a bright red runner travelling light to light over dim red, then alternating black and gold), because segment packets are still being lost on the mesh. Now the first choice in the show list.
