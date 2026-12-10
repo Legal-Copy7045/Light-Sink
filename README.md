@@ -6,14 +6,13 @@ It adds its own light entities alongside whatever Cync integration you already h
 
 ## What works, and what is not yet proven
 
-Nothing here has been run against real lights yet. The protocol comes from [cync-lan-lib](https://github.com/Proxy-alt/cync-lan-lib), whose author confirmed on hardware: the mesh login, power, brightness, and that one connection reaches every node. Light-Sink's own code is covered by tests against a simulated node.
+The protocol comes from [cync-lan-lib](https://github.com/Proxy-alt/cync-lan-lib). Light-Sink's own code is also covered by tests against a simulated node.
 
 | Feature | Status |
 |---|---|
-| Mesh login, on/off, brightness | Confirmed by cync-lan-lib on hardware; untested here |
-| Colour, white temperature | Documented layout, not yet seen working over Bluetooth |
-| Factory effects and music modes | Documented layout, not yet seen working over Bluetooth |
-| Per-segment colours (`set_segments`) | Experimental |
+| Mesh login, brightness, colour, white temperature | Confirmed on Cync Full Color Dynamic Effects strips through an ESPHome proxy (two strips changed together) |
+| Factory effects (Rainbow) | Accepted on the same strips; other effects and music modes not yet tried |
+| Per-segment colours (`set_segments`) | Experimental, untried |
 
 State is assumed (what Light-Sink last sent). The mesh doesn't acknowledge commands and Light-Sink does not ask for status reports, because subscribing can drop the connection on some firmware.
 
