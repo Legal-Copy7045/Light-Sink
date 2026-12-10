@@ -11,7 +11,7 @@ The protocol comes from [cync-lan-lib](https://github.com/Proxy-alt/cync-lan-lib
 | Feature | Status |
 |---|---|
 | Mesh login, brightness, colour, white temperature | Confirmed on Cync Full Color Dynamic Effects strips through an ESPHome proxy (two strips changed together) |
-| Factory effects (Rainbow) | Accepted on the same strips; other effects and music modes not yet tried |
+| Factory effects and music modes | Confirmed: Rainbow and Music: Spectrum (reacts to sound via the controller mic); others untried |
 | Per-segment colours (`set_segments`) | Confirmed: 21 segments set individually on the pantry strip (paced, sent twice) |
 
 State is assumed (what Light-Sink last sent). The mesh doesn't acknowledge commands and Light-Sink does not ask for status reports, because subscribing can drop the connection on some firmware.
