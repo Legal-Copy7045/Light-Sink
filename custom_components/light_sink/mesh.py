@@ -242,6 +242,15 @@ class MeshLink:
         async with self._lock:
             await self._drop()
 
+    async def connect(self) -> None:
+        """Open and log in now (e.g. before a show), instead of on the first command."""
+        async with self._lock:
+            self._cancel_idle()
+            try:
+                await self._ensure_connected()
+            finally:
+                self._schedule_idle()
+
     async def disconnect(self) -> None:
         """Drop the connection now (the next command reconnects)."""
         async with self._lock:

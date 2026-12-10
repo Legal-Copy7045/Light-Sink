@@ -82,3 +82,51 @@ send_raw:
           mode: box
 
 capture_report: {}
+
+play_show:
+  fields:
+    show:
+      default: penguins_goal
+      selector:
+        select:
+          options:
+            - penguins_goal
+    strips:
+      required: true
+      selector:
+        entity:
+          integration: light_sink
+          domain: light
+          multiple: true
+    lights:
+      selector:
+        entity:
+          domain: light
+          multiple: true
+    speed:
+      default: 1
+      selector:
+        number:
+          min: 0.25
+          max: 3
+          step: 0.25
+          mode: box
+    segment_counts:
+      example: '{"light.kitchen_left_strip_light_sink": 21}'
+      selector:
+        object:
+    packet_gap:
+      default: 0.05
+      selector:
+        number:
+          min: 0
+          max: 1
+          step: 0.01
+          unit_of_measurement: s
+          mode: box
+    restore:
+      default: true
+      selector:
+        boolean:
+
+stop_show: {}

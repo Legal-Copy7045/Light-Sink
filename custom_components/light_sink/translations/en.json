@@ -121,6 +121,44 @@
     "capture_report": {
       "name": "Capture report (testing)",
       "description": "Reads cync_lan's cloud-passthrough capture logs and returns only the light-pattern and effect commands found in them (no login codes or other traffic)."
+    },
+    "play_show": {
+      "name": "Play show",
+      "description": "Plays a light show across Light-Sink strips (over Bluetooth) and other lights (e.g. under-cabinet bars) in step, then puts every light back.",
+      "fields": {
+        "show": {
+          "name": "Show",
+          "description": "Which show."
+        },
+        "strips": {
+          "name": "Strips",
+          "description": "Light-Sink strip entities."
+        },
+        "lights": {
+          "name": "Other lights",
+          "description": "Other lights to include, e.g. Matter under-cabinet bars."
+        },
+        "speed": {
+          "name": "Speed",
+          "description": "1 is normal; 2 is twice as fast."
+        },
+        "segment_counts": {
+          "name": "Segment counts",
+          "description": "Segments per strip, e.g. {\"light.x\": 21}. Default 21."
+        },
+        "packet_gap": {
+          "name": "Packet gap",
+          "description": "Seconds between Bluetooth packets within a frame."
+        },
+        "restore": {
+          "name": "Restore",
+          "description": "Put every light back afterwards."
+        }
+      }
+    },
+    "stop_show": {
+      "name": "Stop show",
+      "description": "Stops a playing show and puts the lights back."
     }
   }
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 - 2026-12-10
+
+- Show engine: `light_sink.play_show` plays a show across Light-Sink strips (over Bluetooth, sending only what changed each frame) and any other lights such as Matter under-cabinet bars, in step, then puts every light back. Strips are restored to their existing Cync entity's current state, other lights to a snapshot. `light_sink.stop_show` stops a show early (and still restores).
+- First show, `penguins_goal` (about 12 s): red strobe, red chase along the strips, then marching black-and-gold blocks with the bars alternating gold. Speed, segment counts and packet spacing are adjustable.
+- The Bluetooth link connects before a show starts, so the first frame isn't late.
+
 ## 0.4.0 - 2026-12-10
 
 - Per-segment colours now work: `light_sink.set_segments` was writing every packet to segments 1-2. The byte after 0x4E is the first segment of the packet; with that fixed, all 21 segments of the pantry strip were set individually.

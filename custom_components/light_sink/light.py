@@ -22,7 +22,7 @@ from homeassistant.components.light import (
     LightEntityFeature,
 )
 from homeassistant.const import STATE_ON
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -77,7 +77,7 @@ async def async_setup_entry(
     data = entry.runtime_data
     selected = set(entry.options.get(CONF_SELECTED, entry.data.get(CONF_SELECTED, [])))
     async_add_entities(
-        CyncMeshLight(data.link, entry.data[CONF_HOME_ID], device)
+        CyncMeshLight(data.link, entry.data[CONF_HOME_ID], device, data.entities)
         for device in data.devices
         if device[DEV_MESH_ID] in selected
     )
@@ -104,8 +104,15 @@ class CyncMeshLight(LightEntity, RestoreEntity):
     _attr_max_color_temp_kelvin = MAX_KELVIN
     _attr_effect_list = list(protocol.EFFECT_LABELS)
 
-    def __init__(self, link: MeshLink, home_id: str, device: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        link: MeshLink,
+        home_id: str,
+        device: dict[str, Any],
+        registry: dict[str, Any] | None = None,
+    ) -> None:
         self._link = link
+        self._registry = registry if registry is not None else {}
         self._mesh_id: int = device[DEV_MESH_ID]
         self._attr_unique_id = f"{home_id}-{self._mesh_id}"
         self._attr_device_info = DeviceInfo(
@@ -124,6 +131,8 @@ class CyncMeshLight(LightEntity, RestoreEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        self._registry[self.entity_id] = self
+        self.async_on_remove(lambda: self._registry.pop(self.entity_id, None))
         last = await self.async_get_last_state()
         if last is None:
             return
@@ -233,3 +242,60 @@ class CyncMeshLight(LightEntity, RestoreEntity):
             await self._link.send(cmds, pace=delay)
         except MeshError as exc:
             raise HomeAssistantError(f"{self.entity_id}: {exc}") from exc
+
+    async def async_restore_from(self, source: State | None, repeats: int = 2) -> None:
+        """Put the strip back after a show, to match `source` (the strip's real entity).
+
+        Without a source, re-sends this entity's own last state. Everything is
+        sent `repeats` times because the mesh occasionally drops a packet.
+        """
+        target = self._mesh_id
+        if source is not None:
+            on = source.state == STATE_ON
+            attrs = source.attributes
+            brightness = attrs.get(ATTR_BRIGHTNESS)
+            kelvin = attrs.get(ATTR_COLOR_TEMP_KELVIN) if attrs.get("color_mode") == ColorMode.COLOR_TEMP else None
+            colour = None if kelvin else _rgb_of(attrs)
+        else:
+            on = self._attr_is_on is not False
+            brightness = self._attr_brightness
+            kelvin = self._attr_color_temp_kelvin if self._attr_color_mode == ColorMode.COLOR_TEMP else None
+            colour = None if kelvin else self._attr_rgb_color
+        if not on:
+            cmds = [protocol.power(target, False)]
+        else:
+            cmds = [protocol.power(target, True)]
+            if kelvin:
+                cmds.append(protocol.colour_temp(target, kelvin))
+            elif colour:
+                cmds.append(protocol.rgb(target, *colour))
+            else:
+                cmds.append(protocol.colour_temp(target, 4000))
+            cmds.append(protocol.brightness(target, protocol.ha_to_percent(brightness or 255)))
+        try:
+            await self._link.send(protocol.with_repeats(cmds, repeats), pace=0.15)
+        except MeshError as exc:
+            raise HomeAssistantError(f"{self.entity_id}: {exc}") from exc
+        self._attr_is_on = on
+        if on:
+            self._attr_brightness = brightness or 255
+            self._attr_effect = None
+            if kelvin:
+                self._attr_color_mode, self._attr_color_temp_kelvin = ColorMode.COLOR_TEMP, kelvin
+            elif colour:
+                self._attr_color_mode, self._attr_rgb_color = ColorMode.RGB, tuple(colour)
+        self.async_write_ha_state()
+
+
+def _rgb_of(attrs: Any) -> tuple[int, int, int] | None:
+    from homeassistant.util import color as color_util
+
+    if attrs.get(ATTR_RGB_COLOR):
+        return tuple(int(c) for c in attrs[ATTR_RGB_COLOR][:3])
+    if attrs.get("hs_color"):
+        h, s = attrs["hs_color"]
+        return color_util.color_hs_to_RGB(h, s)
+    if attrs.get("xy_color"):
+        x, y = attrs["xy_color"]
+        return color_util.color_xy_to_RGB(x, y)
+    return None

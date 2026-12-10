@@ -8,7 +8,7 @@ whatever Cync integration is already installed; it never touches those.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import voluptuous as vol
@@ -37,7 +37,9 @@ from .const import (
     DEV_MESH_ID,
     DOMAIN,
     SERVICE_CAPTURE_REPORT,
+    SERVICE_PLAY_SHOW,
     SERVICE_SPEED_TEST,
+    SERVICE_STOP_SHOW,
     SILENT_TEST_TARGET,
 )
 from .mesh import MeshError, MeshLink
@@ -51,6 +53,8 @@ PLATFORMS = [Platform.LIGHT]
 class LightSinkData:
     link: MeshLink
     devices: list[dict[str, Any]]
+    entities: dict[str, Any] = field(default_factory=dict)  # entity_id -> CyncMeshLight
+    runner: Any = None  # ShowRunner
 
 
 type LightSinkConfigEntry = ConfigEntry[LightSinkData]
@@ -62,6 +66,20 @@ SPEED_TEST_SCHEMA = vol.Schema(
             vol.Coerce(int), vol.Range(min=1, max=500)
         ),
         vol.Optional("fresh_connection", default=True): cv.boolean,
+    }
+)
+
+
+PLAY_SHOW_SCHEMA = vol.Schema(
+    {
+        vol.Optional("config_entry_id"): cv.string,
+        vol.Optional("show", default="penguins_goal"): cv.string,
+        vol.Required("strips"): cv.entity_ids,
+        vol.Optional("lights", default=[]): cv.entity_ids,
+        vol.Optional("speed", default=1.0): vol.All(vol.Coerce(float), vol.Range(min=0.25, max=3)),
+        vol.Optional("segment_counts"): vol.Schema({cv.entity_id: vol.All(vol.Coerce(int), vol.Range(min=1, max=120))}),
+        vol.Optional("packet_gap", default=0.05): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
+        vol.Optional("restore", default=True): cv.boolean,
     }
 )
 
@@ -103,7 +121,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: LightSinkConfigEntry) ->
         connect=_connect,
         idle_timeout=entry.options.get(CONF_IDLE_TIMEOUT, DEFAULT_IDLE_TIMEOUT),
     )
+    from .runner import ShowRunner
+
     entry.runtime_data = LightSinkData(link=link, devices=devices)
+    entry.runtime_data.runner = ShowRunner(hass, entry)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -119,6 +140,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: LightSinkConfigEntr
 async def async_unload_entry(hass: HomeAssistant, entry: LightSinkConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded:
+        await entry.runtime_data.runner.stop()
         await entry.runtime_data.link.close()
     return unloaded
 
@@ -159,6 +181,31 @@ def _register_services(hass: HomeAssistant) -> None:
         except Exception:  # noqa: BLE001
             pass
         return await hass.async_add_executor_job(capture.scan, dirs)
+
+    async def _play_show(call: ServiceCall) -> ServiceResponse:
+        entry = _pick_entry(hass, call.data.get("config_entry_id"))
+        return await entry.runtime_data.runner.play(
+            call.data["show"],
+            call.data["strips"],
+            call.data.get("lights", []),
+            speed=call.data["speed"],
+            segment_counts=call.data.get("segment_counts"),
+            packet_gap=call.data["packet_gap"],
+            restore=call.data["restore"],
+        )
+
+    async def _stop_show(call: ServiceCall) -> None:
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            await entry.runtime_data.runner.stop()
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_PLAY_SHOW,
+        _play_show,
+        schema=PLAY_SHOW_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(DOMAIN, SERVICE_STOP_SHOW, _stop_show)
 
     hass.services.async_register(
         DOMAIN,

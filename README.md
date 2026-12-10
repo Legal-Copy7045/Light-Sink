@@ -31,6 +31,21 @@ State is assumed (what Light-Sink last sent). The mesh doesn't acknowledge comma
 - **Segments** (experimental): `light_sink.set_segments` with `colors: ["#ff0000", "#000000", "#ffb81c"]`.
 - Options: which lights have entities, and how long an idle Bluetooth connection is kept (default 300 s).
 
+## Light shows
+
+`light_sink.play_show` runs a show on Light-Sink strips and other lights together, then puts everything back:
+
+```yaml
+action: light_sink.play_show
+data:
+  show: penguins_goal
+  strips: [light.kitchen_left_strip_light_sink, light.kitchen_right_strip_light_sink]
+  lights: [light.cabinet_left_long, light.cabinet_right_long, light.kitchen_cabinet_left_short]
+  segment_counts: {light.kitchen_left_strip_light_sink: 21, light.kitchen_right_strip_light_sink: 21}
+```
+
+Strips are restored to their existing Cync entity's state at the end of the show (found by device name), other lights to how they were just before it.
+
 ## Privacy and security
 
 - The Cync password and login token are used once, during setup, and not stored.

@@ -34,6 +34,8 @@ SERVICE_SPEED_TEST = "speed_test"
 SERVICE_SET_SEGMENTS = "set_segments"
 SERVICE_SEND_RAW = "send_raw"
 SERVICE_CAPTURE_REPORT = "capture_report"
+SERVICE_PLAY_SHOW = "play_show"
+SERVICE_STOP_SHOW = "stop_show"
 
 # Mesh id used for the silent speed test. Commands to an address no device
 # holds are relayed and ignored, so they measure the link without changing
