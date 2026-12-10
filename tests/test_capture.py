@@ -32,3 +32,17 @@ def test_scan(tmp_path):
     (tmp_path / "other.log").write_text(LOG)
     result = scan([tmp_path, tmp_path / "missing"])
     assert result["files_found"] == 1 and len(result["matches"]) == 2
+
+
+def test_summary_lists_cloud_commands_but_never_logins():
+    from custom_components.light_sink.capture import split_packets, summarise
+
+    blocks = parse_log(LOG)
+    summary = summarise(blocks)
+    assert summary["packet_types"]["to_cloud"] == {"0x23": 1}
+    assert summary["packet_types"]["from_cloud"] == {"0x73": 2}
+    assert len(summary["cloud_commands"]) == 2
+    assert all("de ad be ef" not in c["hex"] for c in summary["cloud_commands"])
+    # two packets in one TCP chunk are split apart
+    two = bytes.fromhex("7300000002aabb" + "d80000000100")
+    assert split_packets(two) == [bytes.fromhex("7300000002aabb"), bytes.fromhex("d80000000100")]

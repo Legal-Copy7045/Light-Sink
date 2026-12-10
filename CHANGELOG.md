@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 - 2026-12-10
+
+- `light_sink.capture_report` also lists packet-type counts and every command the cloud sent the strip, so commands in an unexpected format show up. Device logins are still never returned.
+
 ## 0.3.0 - 2026-12-10
 
 - New testing action `light_sink.capture_report`: reads the capture logs the separate cync_lan integration writes in cloud-passthrough mode and returns only the strip-pattern and effect commands found, so the Cync app's own way of programming sections can be copied. Login codes and all other traffic are left out.

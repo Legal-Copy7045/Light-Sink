@@ -90,6 +90,43 @@ def find_matches(blocks: list[Block]) -> list[Match]:
     return out
 
 
+# TCP packet types in the Cync cloud protocol (first byte of each packet).
+# Commands from the cloud are 0x73; device logins (0x23, which carry the
+# device's auth code) only ever go to the cloud and are never returned.
+CLOUD_COMMAND_TYPE = 0x73
+
+
+def split_packets(data: bytes) -> list[bytes]:
+    """Split a TCP chunk into Cync packets: [type][3 zero bytes][length][body]."""
+    out: list[bytes] = []
+    i = 0
+    while i + 5 <= len(data):
+        length = data[i + 4] | (data[i + 3] << 8)
+        end = i + 5 + length
+        if end > len(data):
+            out.append(data[i:])
+            break
+        out.append(data[i:end])
+        i = end
+    return out
+
+
+def summarise(blocks: list[Block]) -> dict:
+    """Packet-type counts per direction, and every cloud command in full."""
+    counts: dict[str, dict[str, int]] = {}
+    commands: list[dict] = []
+    for block in blocks:
+        for packet in split_packets(block.data):
+            if not packet:
+                continue
+            key = f"0x{packet[0]:02x}"
+            counts.setdefault(block.direction, {}).setdefault(key, 0)
+            counts[block.direction][key] += 1
+            if block.direction == "from_cloud" and packet[0] == CLOUD_COMMAND_TYPE:
+                commands.append({"time": block.time, "hex": packet.hex(" ")})
+    return {"packet_types": counts, "cloud_commands": commands}
+
+
 def scan(directories: list[Path], *, max_bytes: int = 20_000_000) -> dict:
     """Scan mitm_*.log files (newest first) and return only the matches."""
     files: list[Path] = []
@@ -98,6 +135,7 @@ def scan(directories: list[Path], *, max_bytes: int = 20_000_000) -> dict:
             files.extend(directory.glob("mitm_*.log*"))
     files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     matches: list[Match] = []
+    blocks_all: list[Block] = []
     read = 0
     scanned = 0
     for path in files:
@@ -106,11 +144,15 @@ def scan(directories: list[Path], *, max_bytes: int = 20_000_000) -> dict:
             break
         read += size
         scanned += 1
-        matches.extend(find_matches(parse_log(path.read_text(errors="replace"))))
+        blocks = parse_log(path.read_text(errors="replace"))
+        blocks_all.extend(blocks)
+        matches.extend(find_matches(blocks))
     matches.sort(key=lambda m: m.time)
+    blocks_all.sort(key=lambda b: b.time)
     return {
         "directories": [str(d) for d in directories],
         "files_found": len(files),
         "files_scanned": scanned,
         "matches": [m.__dict__ for m in matches],
+        **summarise(blocks_all),
     }
