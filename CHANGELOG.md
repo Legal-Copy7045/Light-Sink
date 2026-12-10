@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-10
+
+- New testing action `light_sink.capture_report`: reads the capture logs the separate cync_lan integration writes in cloud-passthrough mode and returns only the strip-pattern and effect commands found, so the Cync app's own way of programming sections can be copied. Login codes and all other traffic are left out.
+
 ## 0.2.0 - 2026-12-10
 
 - New testing action `light_sink.send_raw`: sends raw mesh commands to one light, to work out how the strips' per-section colours are programmed. Light commands only (power, level/colour, effects, vendor settings); anything that could reset or re-provision a device is refused.

@@ -109,6 +109,10 @@
           "description": "Seconds to wait between messages."
         }
       }
+    },
+    "capture_report": {
+      "name": "Capture report (testing)",
+      "description": "Reads cync_lan's cloud-passthrough capture logs and returns only the light-pattern and effect commands found in them (no login codes or other traffic)."
     }
   }
 }

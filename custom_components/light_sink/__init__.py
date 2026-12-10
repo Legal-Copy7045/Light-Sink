@@ -36,6 +36,7 @@ from .const import (
     DEV_MAC,
     DEV_MESH_ID,
     DOMAIN,
+    SERVICE_CAPTURE_REPORT,
     SERVICE_SPEED_TEST,
     SILENT_TEST_TARGET,
 )
@@ -144,6 +145,27 @@ def _register_services(hass: HomeAssistant) -> None:
         result["silent_target"] = target
         _LOGGER.info("Light-Sink speed test: %s", {k: v for k, v in result.items() if k != "node"})
         return result
+
+    async def _capture_report(call: ServiceCall) -> ServiceResponse:
+        from pathlib import Path
+
+        from . import capture
+
+        dirs = [Path(hass.config.path("cync_lan_captures"))]
+        try:
+            from cync_lan.const import CYNC_MITM_LOG_DIR
+
+            dirs.insert(0, Path(CYNC_MITM_LOG_DIR))
+        except Exception:  # noqa: BLE001
+            pass
+        return await hass.async_add_executor_job(capture.scan, dirs)
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_CAPTURE_REPORT,
+        _capture_report,
+        supports_response=SupportsResponse.ONLY,
+    )
 
     hass.services.async_register(
         DOMAIN,

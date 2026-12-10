@@ -64,3 +64,5 @@ send_raw:
           step: 0.05
           unit_of_measurement: s
           mode: box
+
+capture_report: {}
