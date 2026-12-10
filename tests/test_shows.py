@@ -8,6 +8,7 @@ from custom_components.light_sink.shows import (
     StripState,
     interleave,
     penguins_goal,
+    penguins_goal_solid,
     strip_commands,
 )
 
@@ -73,3 +74,28 @@ def test_penguins_goal_frames():
     assert {last["bar.1"], last["bar.2"]} == {Look(rgb=GOLD), OFF}
     fast = penguins_goal({"strip.a": 21}, [], speed=2)
     assert abs(fast[-1].at - frames[-1].at / 2) < 0.01
+
+
+def test_penguins_goal_solid_uses_no_segments():
+    zones = {"strip.a": 12, "strip.b": 12}
+    bars = ["bar.1", "bar.2", "bar.3"]
+    frames = penguins_goal_solid(zones, bars)
+    assert all(look.segments is None for f in frames for look in f.zones.values())
+    assert 10 < frames[-1].at < 16
+    # during the runner phase exactly one zone is bright at a time
+    runner = [f for f in frames if any(l.brightness == 40 for l in f.zones.values())]
+    assert len(runner) == 3 * 5
+    assert all(sum(l.brightness == 255 for l in f.zones.values()) == 1 for f in runner)
+    last = frames[-1].zones
+    assert set(last.values()) == {Look(rgb=GOLD), OFF}
+    assert last["strip.a"] != last["strip.b"] and last["strip.a"] == last["bar.1"]
+
+
+def test_runner_phase_sends_one_brightness_packet_per_change():
+    st_a, st_b = StripState(), StripState()
+    frames = penguins_goal_solid({"a": 12, "b": 12}, [])
+    sizes = []
+    for f in frames:
+        sizes.append(len(strip_commands(1, 12, st_a, f.zones["a"])) + len(strip_commands(2, 12, st_b, f.zones["b"])))
+    runner_sizes = sizes[13:18]  # after the first runner frame
+    assert max(runner_sizes) <= 2

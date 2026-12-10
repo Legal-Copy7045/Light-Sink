@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-10
+
+- New show `penguins_goal_solid`: the Penguins goal show using whole-light commands only (red strobe, a bright red runner travelling light to light over dim red, then alternating black and gold), because segment packets are still being lost on the mesh. Now the first choice in the show list.
+
 ## 0.5.0 - 2026-12-10
 
 - Show engine: `light_sink.play_show` plays a show across Light-Sink strips (over Bluetooth, sending only what changed each frame) and any other lights such as Matter under-cabinet bars, in step, then puts every light back. Strips are restored to their existing Cync entity's current state, other lights to a snapshot. `light_sink.stop_show` stops a show early (and still restores).

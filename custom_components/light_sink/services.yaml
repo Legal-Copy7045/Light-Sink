@@ -90,6 +90,7 @@ play_show:
       selector:
         select:
           options:
+            - penguins_goal_solid
             - penguins_goal
     strips:
       required: true

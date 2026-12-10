@@ -176,4 +176,42 @@ def penguins_goal(
     return frames
 
 
-SHOWS = {"penguins_goal": penguins_goal}
+def penguins_goal_solid(
+    strips: dict[str, int], lights: list[str], *, speed: float = 1.0
+) -> list[Frame]:
+    """The Penguins goal show using whole-light commands only (no segments).
+
+    Whole-strip colour, brightness and power have been reliable on the mesh;
+    segment packets have not (yet). Zones are lit in the order given: strips
+    first, then the other lights.
+      1. Red strobe on everything (3 s).
+      2. A bright red "runner" travels zone to zone over a dim red base (3 laps).
+      3. Black and gold: zones alternate gold / off, swapping every 0.5 s.
+    """
+    step = 1.0 / max(0.25, speed)
+    zones = [*strips, *lights]
+    frames: list[Frame] = []
+    t = 0.0
+
+    for i in range(12):
+        look = Look(rgb=RED) if i % 2 == 0 else OFF
+        frames.append(Frame(t, {z: look for z in zones}))
+        t += 0.25 * step
+
+    bright, dim = Look(rgb=RED, brightness=255), Look(rgb=RED, brightness=40)
+    for k in range(3 * len(zones)):
+        lit = k % len(zones)
+        frames.append(Frame(t, {z: bright if n == lit else dim for n, z in enumerate(zones)}))
+        t += 0.3 * step
+
+    for k in range(8):
+        frames.append(
+            Frame(t, {z: Look(rgb=GOLD) if (n + k) % 2 == 0 else OFF for n, z in enumerate(zones)})
+        )
+        t += 0.5 * step
+
+    frames.append(Frame(t, frames[-1].zones))
+    return frames
+
+
+SHOWS = {"penguins_goal": penguins_goal, "penguins_goal_solid": penguins_goal_solid}
