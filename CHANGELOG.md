@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 - 2026-12-11
+
+- New `confirmed` option for `play_show` and `speed_test`: each packet waits for the connected strip to acknowledge it before the next is sent, so packets can't bunch up in the Bluetooth proxy and arrive in bursts.
+- New `sync_test` show: every strip flashes red/off together once a second for about 10 s (faster with `speed`), for checking by eye whether strips stay in step.
+- After a show, the other lights are restored and checked in parallel, not one after another.
+
 ## 0.7.0 - 2026-12-11
 
 - Cync groups: setup now reads your Cync groups (their mesh address and members). Existing installs pick them up with **Reconfigure** (log in to Cync again), which also refreshes the device list without losing your choice of lights.

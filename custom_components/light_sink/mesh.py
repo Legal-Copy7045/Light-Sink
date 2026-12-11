@@ -20,7 +20,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from cync_lan.ble_mesh import BleMeshSession
+from cync_lan.ble_mesh import CONTROL_CHAR, BleMeshSession, build_command, encrypt_packet
 
 from .protocol import Command
 
@@ -174,7 +174,29 @@ class MeshLink:
 
     # ---------------------------------------------------------------- sending
 
-    async def send(self, commands: Iterable[Command], *, pace: float = 0.0) -> int:
+    async def _write(self, cmd: Command, confirmed: bool) -> None:
+        """Write one command.
+
+        Unconfirmed (the default, as cync-lan sends): a GATT write without
+        response, which returns as soon as the Bluetooth stack has queued it -
+        through a proxy, many can be queued at once and go out in a burst.
+        Confirmed: a GATT write *with* response, which returns only when the
+        connected node has acknowledged it, so packets go out one at a time.
+        (The node acknowledges receipt; relaying through the mesh is still
+        unacknowledged.)
+        """
+        if not confirmed:
+            await self._session.send(cmd.target, cmd.opcode, cmd.data)
+            return
+        session = self._session
+        packet = build_command(session._counter, cmd.target, cmd.opcode, cmd.data)
+        session._counter = 1 if session._counter >= 0xFFFF else session._counter + 1
+        encrypted = encrypt_packet(session._session_key, session._address, packet)
+        await self._client.write_gatt_char(CONTROL_CHAR, bytes(encrypted), response=True)
+
+    async def send(
+        self, commands: Iterable[Command], *, pace: float = 0.0, confirmed: bool = False
+    ) -> int:
         """Send commands in order. Returns how many were written.
 
         Writes are fire-and-forget (the mesh sends no acknowledgement). If the
@@ -193,7 +215,7 @@ class MeshLink:
                     try:
                         while pending:
                             cmd = pending[0]
-                            await self._session.send(cmd.target, cmd.opcode, cmd.data)
+                            await self._write(cmd, confirmed)
                             pending.pop(0)
                             sent += 1
                             self.stats.commands_sent += 1
@@ -260,7 +282,7 @@ class MeshLink:
     # ------------------------------------------------------------ speed test
 
     async def speed_test(
-        self, commands: list[Command], *, fresh_connection: bool = True
+        self, commands: list[Command], *, fresh_connection: bool = True, confirmed: bool = False
     ) -> dict[str, Any]:
         """Time connecting, authenticating and sending `commands` back to back."""
         if fresh_connection:
@@ -272,7 +294,7 @@ class MeshLink:
                 await self._ensure_connected()
                 ready = self._clock()
                 for cmd in commands:
-                    await self._session.send(cmd.target, cmd.opcode, cmd.data)
+                    await self._write(cmd, confirmed)
                     self.stats.commands_sent += 1
                 end = self._clock()
             finally:

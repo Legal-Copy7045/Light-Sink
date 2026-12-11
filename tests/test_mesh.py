@@ -124,3 +124,14 @@ async def test_speed_test_reports_rates():
     assert result["commands_per_second"] is None or result["commands_per_second"] > 0
     assert all(c[0] == 999 for c in a.commands)
     await link.close()
+
+
+async def test_confirmed_writes_use_write_with_response_and_same_encryption():
+    a = FakeNode(NODE_A)
+    link, _ = make_link({NODE_A: a}, [(NODE_A, -60)])
+    cmds = [protocol.power(12, True), protocol.rgb(12, 255, 0, 0), protocol.power(12, False)]
+    await link.send(cmds[:1])
+    await link.send(cmds[1:], confirmed=True)
+    assert a.commands == expect(cmds)  # decrypts correctly, counter continues
+    assert a.confirmed_writes == 2
+    await link.close()

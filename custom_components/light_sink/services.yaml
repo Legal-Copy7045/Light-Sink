@@ -15,6 +15,10 @@ speed_test:
       default: true
       selector:
         boolean:
+    confirmed:
+      default: false
+      selector:
+        boolean:
 
 set_segments:
   target:
@@ -92,6 +96,7 @@ play_show:
           options:
             - penguins_goal_solid
             - penguins_goal
+            - sync_test
     strips:
       required: true
       selector:
@@ -127,6 +132,17 @@ play_show:
           mode: box
     restore:
       default: true
+      selector:
+        boolean:
+    repeats:
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 4
+          mode: box
+    confirmed:
+      default: false
       selector:
         boolean:
 

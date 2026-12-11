@@ -86,6 +86,7 @@ class ShowRunner:
         packet_gap: float = 0.05,
         restore: bool = True,
         repeats: int = 2,
+        confirmed: bool = False,
     ) -> dict[str, Any]:
         if self.running:
             raise HomeAssistantError("A Light-Sink show is already playing")
@@ -96,7 +97,9 @@ class ShowRunner:
         frames = SHOWS[show](counts, lights, speed=speed)
         self._task = asyncio.current_task()
         try:
-            return await self._play(frames, strips, lights, mesh_ids, counts, packet_gap, restore, repeats)
+            return await self._play(
+                frames, strips, lights, mesh_ids, counts, packet_gap, restore, repeats, confirmed
+            )
         finally:
             self._task = None
 
@@ -110,6 +113,7 @@ class ShowRunner:
         packet_gap: float,
         restore: bool,
         repeats: int = 2,
+        confirmed: bool = False,
     ) -> dict[str, Any]:
         link = self.entry.runtime_data.link
         group = self._group_for(set(mesh_ids.values())) if len(strips) > 1 else None
@@ -162,7 +166,7 @@ class ShowRunner:
                 )
             if cmds:
                 # The mesh drops the odd packet; sending twice is harmless.
-                await link.send(cmds * max(1, repeats), pace=packet_gap)
+                await link.send(cmds * max(1, repeats), pace=packet_gap, confirmed=confirmed)
 
         started = time.monotonic()
         report = None
@@ -238,10 +242,13 @@ class ShowRunner:
             await asyncio.wait(pending, timeout=10)
         if lights:
             await asyncio.sleep(SETTLE_SECONDS)
-        for entity_id in lights:
-            state = snapshot.get(entity_id)
-            if state is not None:
-                await self._restore_light(entity_id, state)
+        await asyncio.gather(
+            *(
+                self._restore_light(entity_id, state)
+                for entity_id in lights
+                if (state := snapshot.get(entity_id)) is not None
+            )
+        )
         entities = self.entry.runtime_data.entities
         for entity_id in strips:
             entity = entities.get(entity_id)

@@ -213,4 +213,17 @@ def penguins_goal_solid(
     return frames
 
 
-SHOWS = {"penguins_goal": penguins_goal, "penguins_goal_solid": penguins_goal_solid}
+def sync_test(strips: dict[str, int], lights: list[str], *, speed: float = 1.0) -> list[Frame]:
+    """Every strip (and light) flashes red / off together: 1 flash a second at
+    speed 1, for about 10 s. For judging by eye whether the strips stay in step."""
+    step = 1.0 / max(0.25, speed)
+    zones = [*strips, *lights]
+    frames = [
+        Frame(i * 0.5 * step, {z: Look(rgb=RED) if i % 2 == 0 else OFF for z in zones})
+        for i in range(int(20 * max(0.25, speed)))
+    ]
+    frames.append(Frame(len(frames) * 0.5 * step, {z: Look(rgb=RED) for z in zones}))
+    return frames
+
+
+SHOWS = {"sync_test": sync_test, "penguins_goal": penguins_goal, "penguins_goal_solid": penguins_goal_solid}

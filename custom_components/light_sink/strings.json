@@ -73,6 +73,10 @@
         "fresh_connection": {
           "name": "Fresh connection",
           "description": "Drop any open connection first, so connect and login times are measured too."
+        },
+        "confirmed": {
+          "name": "Confirmed",
+          "description": "Wait for the connected strip to acknowledge each packet before sending the next (slower, but packets can't bunch up in the Bluetooth proxy)."
         }
       }
     },
@@ -155,6 +159,14 @@
         "restore": {
           "name": "Restore",
           "description": "Put every light back afterwards."
+        },
+        "repeats": {
+          "name": "Repeats",
+          "description": "Send every message this many times."
+        },
+        "confirmed": {
+          "name": "Confirmed",
+          "description": "Wait for the connected strip to acknowledge each packet before sending the next (slower, but packets can't bunch up in the Bluetooth proxy)."
         }
       }
     },

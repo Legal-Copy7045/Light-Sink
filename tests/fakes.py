@@ -34,6 +34,7 @@ class FakeNode:
         self.r_app: bytes | None = None
         self.session_key: bytes | None = None
         self.commands: list[tuple[int, int, bytes]] = []
+        self.confirmed_writes = 0
         self.disconnects = 0
 
     async def write_gatt_char(self, char, data, response=False, **kw):
@@ -48,6 +49,7 @@ class FakeNode:
                 self.is_connected = False
                 raise RuntimeError("Not connected")
             self.commands.append(self._decrypt(bytes(data)))
+            self.confirmed_writes += int(bool(response))
             return
         raise AssertionError(f"unexpected write to {char}")
 

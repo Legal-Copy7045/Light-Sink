@@ -66,6 +66,7 @@ SPEED_TEST_SCHEMA = vol.Schema(
             vol.Coerce(int), vol.Range(min=1, max=500)
         ),
         vol.Optional("fresh_connection", default=True): cv.boolean,
+        vol.Optional("confirmed", default=False): cv.boolean,
     }
 )
 
@@ -81,6 +82,7 @@ PLAY_SHOW_SCHEMA = vol.Schema(
         vol.Optional("packet_gap", default=0.05): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
         vol.Optional("restore", default=True): cv.boolean,
         vol.Optional("repeats", default=2): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
+        vol.Optional("confirmed", default=False): cv.boolean,
     }
 )
 
@@ -161,7 +163,9 @@ def _register_services(hass: HomeAssistant) -> None:
         commands = [protocol.power(target, True)] * call.data["commands"]
         try:
             result = await data.link.speed_test(
-                commands, fresh_connection=call.data["fresh_connection"]
+                commands,
+                fresh_connection=call.data["fresh_connection"],
+                confirmed=call.data["confirmed"],
             )
         except MeshError as exc:
             raise HomeAssistantError(f"Speed test failed: {exc}") from exc
@@ -194,6 +198,7 @@ def _register_services(hass: HomeAssistant) -> None:
             packet_gap=call.data["packet_gap"],
             restore=call.data["restore"],
             repeats=call.data["repeats"],
+            confirmed=call.data["confirmed"],
         )
 
     async def _stop_show(call: ServiceCall) -> None:

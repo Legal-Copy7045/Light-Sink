@@ -9,6 +9,7 @@ from custom_components.light_sink.shows import (
     interleave,
     penguins_goal,
     penguins_goal_solid,
+    sync_test,
     strip_commands,
 )
 
@@ -102,3 +103,10 @@ def test_runner_phase_sends_one_brightness_packet_per_change():
         sizes.append(len(strip_commands(1, 12, st_a, f.zones["a"])) + len(strip_commands(2, 12, st_b, f.zones["b"])))
     alternating = sizes[13:28]  # after the first alternating frame: brightness only
     assert max(alternating) <= 2
+
+
+def test_sync_test():
+    frames = sync_test({"a": 12, "b": 12}, [], speed=1)
+    assert len(frames) == 21 and frames[1].at == 0.5
+    assert all(f.zones["a"] == f.zones["b"] for f in frames)
+    assert frames[-1].zones["a"] == Look(rgb=RED)
