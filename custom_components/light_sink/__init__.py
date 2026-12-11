@@ -80,6 +80,7 @@ PLAY_SHOW_SCHEMA = vol.Schema(
         vol.Optional("segment_counts"): vol.Schema({cv.entity_id: vol.All(vol.Coerce(int), vol.Range(min=1, max=120))}),
         vol.Optional("packet_gap", default=0.05): vol.All(vol.Coerce(float), vol.Range(min=0, max=1)),
         vol.Optional("restore", default=True): cv.boolean,
+        vol.Optional("repeats", default=2): vol.All(vol.Coerce(int), vol.Range(min=1, max=4)),
     }
 )
 
@@ -192,6 +193,7 @@ def _register_services(hass: HomeAssistant) -> None:
             segment_counts=call.data.get("segment_counts"),
             packet_gap=call.data["packet_gap"],
             restore=call.data["restore"],
+            repeats=call.data["repeats"],
         )
 
     async def _stop_show(call: ServiceCall) -> None:

@@ -34,7 +34,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
-from .const import DOMAIN
+from .const import CONF_GROUPS, DOMAIN
 from .mesh import MeshError
 from .show import Frame, play
 from .shows import SHOWS, Look, StripState, interleave, strip_commands
@@ -85,6 +85,7 @@ class ShowRunner:
         segment_counts: dict[str, int] | None = None,
         packet_gap: float = 0.05,
         restore: bool = True,
+        repeats: int = 2,
     ) -> dict[str, Any]:
         if self.running:
             raise HomeAssistantError("A Light-Sink show is already playing")
@@ -95,7 +96,7 @@ class ShowRunner:
         frames = SHOWS[show](counts, lights, speed=speed)
         self._task = asyncio.current_task()
         try:
-            return await self._play(frames, strips, lights, mesh_ids, counts, packet_gap, restore)
+            return await self._play(frames, strips, lights, mesh_ids, counts, packet_gap, restore, repeats)
         finally:
             self._task = None
 
@@ -108,8 +109,11 @@ class ShowRunner:
         counts: dict[str, int],
         packet_gap: float,
         restore: bool,
+        repeats: int = 2,
     ) -> dict[str, Any]:
         link = self.entry.runtime_data.link
+        group = self._group_for(set(mesh_ids.values())) if len(strips) > 1 else None
+        group_state = StripState()
         snapshot = {e: self.hass.states.get(e) for e in lights}
         strip_snapshot = {s: self._source_state(s) for s in strips}
         strip_state = {s: StripState() for s in strips}
@@ -134,14 +138,31 @@ class ShowRunner:
                 light_last[light] = look
                 light_sent_at[light] = now
                 self._set_light(light, look)
-            per_strip = [
-                strip_commands(mesh_ids[s], counts[s], strip_state[s], frame.zones[s])
-                for s in strips
-                if s in frame.zones
-            ]
-            cmds = interleave(per_strip)
+            nonlocal group_state
+            looks = [frame.zones[s] for s in strips if s in frame.zones]
+            same = (
+                group is not None
+                and len(looks) == len(strips)
+                and looks[0].segments is None
+                and all(look == looks[0] for look in looks)
+            )
+            if same:
+                # One group message: every strip changes at the same moment.
+                cmds = strip_commands(group, 0, group_state, looks[0])
+                for s in strips:
+                    strip_state[s] = StripState()  # unknown now; resend in full later
+            else:
+                group_state = StripState()
+                cmds = interleave(
+                    [
+                        strip_commands(mesh_ids[s], counts[s], strip_state[s], frame.zones[s])
+                        for s in strips
+                        if s in frame.zones
+                    ]
+                )
             if cmds:
-                await link.send(cmds, pace=packet_gap)
+                # The mesh drops the odd packet; sending twice is harmless.
+                await link.send(cmds * max(1, repeats), pace=packet_gap)
 
         started = time.monotonic()
         report = None
@@ -152,6 +173,7 @@ class ShowRunner:
             for _ in range(FINAL_REPEATS):
                 for s in strips:
                     strip_state[s] = StripState()
+                group_state = StripState()
                 await apply(final, repeat=2)
                 if lights:
                     await asyncio.sleep(LIGHT_MIN_INTERVAL)
@@ -159,6 +181,7 @@ class ShowRunner:
             if restore:
                 await self._restore(strips, lights, snapshot, strip_snapshot)
         return {
+            "group": group,
             "frames": len(frames),
             "sent": report.sent if report else 0,
             "skipped": report.skipped if report else 0,
@@ -167,6 +190,13 @@ class ShowRunner:
         }
 
     # ------------------------------------------------------------- helpers
+
+    def _group_for(self, mesh_ids: set[int]) -> int | None:
+        """The mesh address of a Cync group whose members are exactly these strips."""
+        for g in self.entry.data.get(CONF_GROUPS, []):
+            if set(g.get("mesh_ids", [])) == mesh_ids:
+                return int(g["address"])
+        return None
 
     def _mesh_ids(self, strips: list[str]) -> dict[str, int]:
         reg = er.async_get(self.hass)

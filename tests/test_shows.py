@@ -76,19 +76,22 @@ def test_penguins_goal_frames():
     assert abs(fast[-1].at - frames[-1].at / 2) < 0.01
 
 
-def test_penguins_goal_solid_uses_no_segments():
+def test_penguins_goal_solid_strips_fast_bars_slow():
     zones = {"strip.a": 12, "strip.b": 12}
     bars = ["bar.1", "bar.2", "bar.3"]
     frames = penguins_goal_solid(zones, bars)
     assert all(look.segments is None for f in frames for look in f.zones.values())
     assert 10 < frames[-1].at < 16
-    # during the runner phase exactly one zone is bright at a time
-    runner = [f for f in frames if any(l.brightness == 40 for l in f.zones.values())]
-    assert len(runner) == 3 * 5
-    assert all(sum(l.brightness == 255 for l in f.zones.values()) == 1 for f in runner)
-    last = frames[-1].zones
-    assert set(last.values()) == {Look(rgb=GOLD), OFF}
-    assert last["strip.a"] != last["strip.b"] and last["strip.a"] == last["bar.1"]
+    # the bars change only between phases: red, then gold
+    bar_looks = [f.zones["bar.1"] for f in frames]
+    changes = sum(1 for a, b in zip(bar_looks, bar_looks[1:], strict=False) if a != b)
+    assert changes == 1 and bar_looks[0] == Look(rgb=RED) and bar_looks[-1] == Look(rgb=GOLD)
+    # strobe and black-and-gold: both strips identical in every frame
+    same = [f.zones["strip.a"] == f.zones["strip.b"] for f in frames]
+    assert all(same[:12]) and all(same[-9:])
+    # alternating phase: exactly one strip bright at a time
+    alt = frames[12:28]
+    assert all({f.zones["strip.a"].brightness, f.zones["strip.b"].brightness} == {255, 40} for f in alt)
 
 
 def test_runner_phase_sends_one_brightness_packet_per_change():
@@ -97,5 +100,5 @@ def test_runner_phase_sends_one_brightness_packet_per_change():
     sizes = []
     for f in frames:
         sizes.append(len(strip_commands(1, 12, st_a, f.zones["a"])) + len(strip_commands(2, 12, st_b, f.zones["b"])))
-    runner_sizes = sizes[13:18]  # after the first runner frame
-    assert max(runner_sizes) <= 2
+    alternating = sizes[13:28]  # after the first alternating frame: brightness only
+    assert max(alternating) <= 2

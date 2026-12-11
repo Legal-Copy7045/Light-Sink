@@ -95,3 +95,45 @@ def test_matches():
     assert not matches(State("light.x", "on", {"color_mode": "hs", "brightness": 40}), want)
     assert not matches(State("light.x", "off", {}), want)
     assert matches(State("light.x", "off", {}), State("light.x", "off", {}))
+
+
+async def test_matching_cync_group_gets_one_message(hass: HomeAssistant):
+    """Two strips that form a Cync group: identical looks go out once, to the group."""
+    from custom_components.light_sink.const import DOMAIN as D
+
+    devices = [
+        {"mesh_id": 7, "name": "Right Strip", "mac": "AA:BB:CC:00:00:02", "device_type": 72, "firmware": "1"},
+        {"mesh_id": 12, "name": "Left Strip", "mac": "AA:BB:CC:00:00:01", "device_type": 72, "firmware": "1"},
+    ]
+    group_entry = MockConfigEntry(
+        domain=D,
+        unique_id="123456789",
+        data={
+            "home_id": "123456789", "home_name": "Test Home", "mesh_name": "ABCDEF012345",
+            "mesh_password": "424242", "devices": devices, "selected_devices": [7, 12],
+            "groups": [{"address": 32769, "name": "Tops", "mesh_ids": [7, 12]}],
+        },
+    )
+    group_entry.add_to_hass(hass)
+    with patch("homeassistant.components.bluetooth.async_setup", return_value=True), patch(
+        "homeassistant.components.bluetooth_adapters.async_setup", return_value=True
+    ):
+        hass.config.components.update({"bluetooth", "bluetooth_adapters"})
+        assert await hass.config_entries.async_setup(group_entry.entry_id)
+        await hass.async_block_till_done()
+    link = group_entry.runtime_data.link
+    link.send = AsyncMock(return_value=1)
+    link.connect = AsyncMock()
+
+    result = await hass.services.async_call(
+        D, "play_show",
+        {"show": "penguins_goal_solid", "strips": ["light.left_strip_light_sink", "light.right_strip_light_sink"],
+         "speed": 3, "restore": False},
+        blocking=True, return_response=True,
+    )
+    assert result["group"] == 32769
+    first = link.send.await_args_list[0].args[0]
+    # strobe frame 1: power, colour, brightness to the group, sent twice
+    assert first == [protocol.power(32769, True), protocol.rgb(32769, 255, 0, 0), protocol.brightness(32769, 100)] * 2
+    targets = {c.target for call in link.send.await_args_list for c in call.args[0]}
+    assert targets == {32769, 7, 12}  # group for shared looks, each strip for the alternating part

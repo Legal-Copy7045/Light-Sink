@@ -11,6 +11,7 @@ CONF_MESH_NAME = "mesh_name"
 CONF_MESH_PASSWORD = "mesh_password"
 CONF_DEVICES = "devices"
 CONF_SELECTED = "selected_devices"
+CONF_GROUPS = "groups"
 
 # Options
 CONF_IDLE_TIMEOUT = "idle_timeout"

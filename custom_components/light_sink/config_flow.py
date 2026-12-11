@@ -29,6 +29,7 @@ from homeassistant.helpers import selector
 from .cloud import CyncAuthError, CyncCloud, CyncCloudError, clean_code, parse_home
 from .const import (
     CONF_DEVICES,
+    CONF_GROUPS,
     CONF_HOME_ID,
     CONF_HOME_NAME,
     CONF_IDLE_TIMEOUT,
@@ -87,11 +88,17 @@ class LightSinkConfigFlow(ConfigFlow, domain=DOMAIN):
         self._homes: list[dict[str, Any]] = []
         self._home: dict[str, Any] | None = None
         self._export: dict[str, Any] | None = None
+        self._reconfiguring = False
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         return LightSinkOptionsFlow()
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Log in again to refresh the device and group list (e.g. after making a group)."""
+        self._reconfiguring = True
+        return await self.async_step_user()
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None, errors: dict[str, str] | None = None
@@ -186,7 +193,10 @@ class LightSinkConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _load_home(self, home: dict[str, Any]) -> ConfigFlowResult:
         await self.async_set_unique_id(str(home["id"]))
-        self._abort_if_unique_id_configured()
+        if self._reconfiguring:
+            self._abort_if_unique_id_mismatch(reason="wrong_home")
+        else:
+            self._abort_if_unique_id_configured()
         assert self._cloud
         try:
             properties = await self._cloud.home_properties(home)
@@ -197,6 +207,17 @@ class LightSinkConfigFlow(ConfigFlow, domain=DOMAIN):
         if not self._export["devices"]:
             return self.async_abort(reason="no_devices")
         self._home = home
+        if self._reconfiguring:
+            entry = self._get_reconfigure_entry()
+            return self.async_update_reload_and_abort(
+                entry,
+                data_updates={
+                    CONF_MESH_NAME: self._export["mesh_name"],
+                    CONF_MESH_PASSWORD: self._export["mesh_password"],
+                    CONF_DEVICES: self._export["devices"],
+                    CONF_GROUPS: self._export["groups"],
+                },
+            )
         return await self.async_step_devices()
 
     async def async_step_devices(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -211,6 +232,7 @@ class LightSinkConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_MESH_NAME: self._export["mesh_name"],
                     CONF_MESH_PASSWORD: self._export["mesh_password"],
                     CONF_DEVICES: devices,
+                    CONF_GROUPS: self._export.get("groups", []),
                     CONF_SELECTED: [int(v) for v in user_input[CONF_SELECTED]],
                 },
             )

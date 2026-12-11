@@ -41,7 +41,9 @@
       "already_configured": "This Cync home is already set up.",
       "no_homes": "No Cync homes were found on this account.",
       "no_devices": "This Cync home has no Bluetooth devices.",
-      "cloud_error": "Could not read the home's devices from Cync."
+      "cloud_error": "Could not read the home's devices from Cync.",
+      "wrong_home": "That's a different Cync home from the one this entry is for.",
+      "reconfigure_successful": "Light-Sink has re-read your devices and groups from Cync."
     }
   },
   "options": {

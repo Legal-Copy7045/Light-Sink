@@ -20,6 +20,13 @@ HOME = {
 }
 HUB_ENTRY = {"id": 555, "product_id": "prod0002", "name": ""}
 PROPERTIES = {
+    "groupsArray": [
+        {"groupID": 32769, "displayName": "Tops", "deviceIDArray": [7, 12]},
+        {"groupID": 32770, "displayName": "Has unknown", "deviceIDArray": [12, 99]},
+        {"groupID": 32771, "displayName": "Only unknown", "deviceIDArray": [99]},
+        {"groupID": 5, "displayName": "Not a group address", "deviceIDArray": [7]},
+        {"displayName": "No id"},
+    ],
     "bulbsArray": [
         {
             "deviceID": 123456789012,
@@ -109,3 +116,11 @@ def test_login_error_tells_password_from_code():
     code = login_error(400, {"error": {"msg": "two factor code error", "code": 4041011}})
     assert not code.password_wrong
     assert str(login_error(502, None)) == "HTTP 502"
+
+
+def test_groups_are_parsed():
+    groups = parse_home(HOME, PROPERTIES)["groups"]
+    assert groups == [
+        {"address": 32769, "name": "Tops", "mesh_ids": [7, 12]},
+        {"address": 32770, "name": "Has unknown", "mesh_ids": [12]},
+    ]

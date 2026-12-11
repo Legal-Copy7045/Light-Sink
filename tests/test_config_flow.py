@@ -113,3 +113,28 @@ async def test_no_homes_aborts(hass: HomeAssistant):
         )
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "1"})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "no_homes"
+
+
+async def test_reconfigure_refreshes_devices_and_groups(hass: HomeAssistant):
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="123456789",
+        data={"home_id": "123456789", "home_name": "Test Home", "mesh_name": "old", "mesh_password": "old",
+              "devices": [], "groups": [], "selected_devices": [12]},
+    )
+    entry.add_to_hass(hass)
+    cloud = fake_cloud()
+    with patch(CLOUD, return_value=cloud), patch(
+        "custom_components.light_sink.async_setup_entry", return_value=True
+    ):
+        result = await entry.start_reconfigure_flow(hass)
+        assert result["step_id"] == "user"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"email": "a@example.invalid", "password": "x"}
+        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"code": "1"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
+    assert entry.data["mesh_name"] == "ABCDEF012345"
+    assert entry.data["groups"][0]["address"] == 32769
+    assert entry.data["selected_devices"] == [12]  # the choice of lights is kept

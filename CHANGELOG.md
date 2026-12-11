@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0 - 2026-12-11
+
+- Cync groups: setup now reads your Cync groups (their mesh address and members). Existing installs pick them up with **Reconfigure** (log in to Cync again), which also refreshes the device list without losing your choice of lights.
+- Shows send one group message when all the strips in a show should look the same and they form a Cync group on their own, so they change at the same moment. Otherwise each strip gets its own message, as before.
+- Every show message is sent twice by default (`repeats`), because the mesh drops the odd packet.
+- `penguins_goal_solid` reworked: the strips do the fast parts in step (strobe, left/right alternation, gold flashes); the bars do their own slow part (red, then gold), changing only between phases.
+
 ## 0.6.2 - 2026-12-11
 
 - Shows send other lights (e.g. Matter under-cabinet bars) at most one change every 0.5 s. A four-a-second strobe left a Matter bar unresponsive until it was power-cycled; the bars now hold red through the fast strobe while the strips flash.

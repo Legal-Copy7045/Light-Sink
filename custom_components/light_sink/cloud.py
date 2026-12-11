@@ -108,9 +108,10 @@ def homes_from_subscriptions(data: Any) -> list[dict[str, Any]]:
 def parse_home(home: dict[str, Any], properties: dict[str, Any]) -> dict[str, Any]:
     """Mesh credentials and Bluetooth device list for one home.
 
-    Returns {"mesh_name", "mesh_password", "devices": [...]}; each device is
-    {mesh_id, name, mac, device_type, firmware}. Devices without a Bluetooth
-    MAC or a usable id are skipped.
+    Returns {"mesh_name", "mesh_password", "devices": [...], "groups": [...]};
+    each device is {mesh_id, name, mac, device_type, firmware}; each group is
+    {address, name, mesh_ids}. Devices without a Bluetooth MAC or a usable id
+    are skipped.
     """
     if "mac" not in home or "access_key" not in home:
         raise CyncCloudError("home has no mesh credentials (mac/access_key)")
@@ -146,7 +147,29 @@ def parse_home(home: dict[str, Any], properties: dict[str, Any]) -> dict[str, An
         "mesh_name": str(home["mac"]),
         "mesh_password": str(home["access_key"]),
         "devices": devices,
+        "groups": parse_groups(properties, {d[DEV_MESH_ID] for d in devices}),
     }
+
+
+def parse_groups(properties: dict[str, Any], known: set[int]) -> list[dict[str, Any]]:
+    """Cync groups: their mesh group address (32768+) and member mesh ids.
+
+    As cync-lan's export parses them: groupID is the group's mesh address and
+    deviceIDArray holds the members' short mesh ids. Members not in `known`
+    are dropped; a group left empty is skipped.
+    """
+    out: list[dict[str, Any]] = []
+    for raw in properties.get("groupsArray") or []:
+        try:
+            address = int(raw["groupID"])
+            members = sorted({int(m) for m in raw["deviceIDArray"]} & known)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not 0x8000 <= address <= 0xFFFF or not members:
+            continue
+        out.append({"address": address, "name": str(raw.get("displayName") or f"Group {address}"), "mesh_ids": members})
+    out.sort(key=lambda g: g["address"])
+    return out
 
 
 def _error_text(data: dict[str, Any]) -> str:

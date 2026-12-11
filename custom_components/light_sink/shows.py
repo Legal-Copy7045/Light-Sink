@@ -181,34 +181,33 @@ def penguins_goal_solid(
 ) -> list[Frame]:
     """The Penguins goal show using whole-light commands only (no segments).
 
-    Whole-strip colour, brightness and power have been reliable on the mesh;
-    segment packets have not (yet). Zones are lit in the order given: strips
-    first, then the other lights.
-      1. Red strobe on everything (3 s).
-      2. A bright red "runner" travels zone to zone over a dim red base (3 laps).
-      3. Black and gold: zones alternate gold / off, swapping every 0.5 s.
+    The strips do the fast parts in step (sent as one group message when the
+    strips form a Cync group); the other lights (slow Matter bars) do their own
+    slow part and change only between phases.
+      1. Goal: strips strobe red together; lights solid red (3 s).
+      2. Strips flash red alternately, left/right; lights stay red (about 5 s).
+      3. Black and gold: strips flash gold together; lights solid gold (4 s).
     """
     step = 1.0 / max(0.25, speed)
-    zones = [*strips, *lights]
+    names = list(strips)
     frames: list[Frame] = []
     t = 0.0
 
+    def add(strip_looks: dict[str, Look], light_look: Look, dt: float) -> None:
+        nonlocal t
+        frames.append(Frame(t, {**strip_looks, **{light: light_look for light in lights}}))
+        t += dt * step
+
+    red, gold = Look(rgb=RED), Look(rgb=GOLD)
     for i in range(12):
-        look = Look(rgb=RED) if i % 2 == 0 else OFF
-        frames.append(Frame(t, {z: look for z in zones}))
-        t += 0.25 * step
+        add({z: red if i % 2 == 0 else OFF for z in names}, red, 0.25)
 
     bright, dim = Look(rgb=RED, brightness=255), Look(rgb=RED, brightness=40)
-    for k in range(3 * len(zones)):
-        lit = k % len(zones)
-        frames.append(Frame(t, {z: bright if n == lit else dim for n, z in enumerate(zones)}))
-        t += 0.3 * step
+    for k in range(16):
+        add({z: bright if (n + k) % 2 == 0 else dim for n, z in enumerate(names)}, red, 0.3)
 
     for k in range(8):
-        frames.append(
-            Frame(t, {z: Look(rgb=GOLD) if (n + k) % 2 == 0 else OFF for n, z in enumerate(zones)})
-        )
-        t += 0.5 * step
+        add({z: gold if k % 2 == 0 else OFF for z in names}, gold, 0.5)
 
     frames.append(Frame(t, frames[-1].zones))
     return frames
