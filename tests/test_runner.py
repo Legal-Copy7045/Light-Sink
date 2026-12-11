@@ -46,7 +46,11 @@ async def test_show_plays_and_restores(hass: HomeAssistant, loaded):  # noqa: F8
         return 1
 
     link.send.side_effect = follow_show
-    with patch("custom_components.light_sink.show.asyncio.sleep", _instant):
+    # (the mocked light services don't change state, so the bar's state stays at its
+    # pre-show value and the restore check passes first time)
+    with patch("custom_components.light_sink.show.asyncio.sleep", _instant), patch(
+        "custom_components.light_sink.runner.asyncio.sleep", _instant
+    ), patch("custom_components.light_sink.runner.SETTLE_SECONDS", 0):
         result = await hass.services.async_call(
             DOMAIN, "play_show",
             {"strips": [ENTITY], "lights": [BAR], "segment_counts": {ENTITY: 6}, "speed": 3},
@@ -62,7 +66,9 @@ async def test_show_plays_and_restores(hass: HomeAssistant, loaded):  # noqa: F8
     # restored to the cloud entity's state: 4000 K at half brightness, sent twice
     tail = sent[-6:]
     assert tail.count(protocol.colour_temp(12, 4000)) == 2 and tail.count(protocol.brightness(12, 50)) == 2
-    # the bar flashed red and ended back at its snapshot
+    # the bar flashed red, changed at most twice a second, and ended back at its snapshot
+    bar_calls = [c for c in [*turn_on, *turn_off] if c.data.get("entity_id") == BAR]
+    assert len(bar_calls) < result["frames"]
     assert any(c.data.get("rgb_color") == [255, 0, 0] for c in turn_on)
     assert turn_off
     last = turn_on[-1].data
@@ -77,3 +83,15 @@ async def test_unknown_strip_is_refused(hass: HomeAssistant, loaded):  # noqa: F
 
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call(DOMAIN, "play_show", {"strips": ["light.not_ours"]}, blocking=True)
+
+
+def test_matches():
+    from homeassistant.core import State
+
+    from custom_components.light_sink.runner import matches
+
+    want = State("light.x", "on", {"color_mode": "color_temp", "color_temp_kelvin": 3003, "brightness": 255})
+    assert matches(State("light.x", "on", {"color_mode": "color_temp", "color_temp_kelvin": 3000, "brightness": 253}), want)
+    assert not matches(State("light.x", "on", {"color_mode": "hs", "brightness": 40}), want)
+    assert not matches(State("light.x", "off", {}), want)
+    assert matches(State("light.x", "off", {}), State("light.x", "off", {}))

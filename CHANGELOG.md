@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 - 2026-12-11
+
+- Shows send other lights (e.g. Matter under-cabinet bars) at most one change every 0.5 s. A four-a-second strobe left a Matter bar unresponsive until it was power-cycled; the bars now hold red through the fast strobe while the strips flash.
+- The restore waits for the show's last light commands to finish, then checks each light really went back and retries up to three times.
+
 ## 0.6.1 - 2026-12-10
 
 - Fix: after a show the top strips were left in the show's last frame. The strips report their state to the Cync cloud, so their Cync entities follow the show; strips are now restored from a snapshot taken before the show starts, like the other lights.

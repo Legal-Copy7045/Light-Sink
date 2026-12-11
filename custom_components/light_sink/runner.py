@@ -46,6 +46,14 @@ _LOGGER = logging.getLogger(__name__)
 
 DEFAULT_SEGMENTS = 21
 FINAL_REPEATS = 2
+# Other lights (e.g. Matter bars) get at most one change per this many
+# seconds. A four-a-second strobe left a Matter bar unresponsive until it was
+# power-cycled (seen on hardware). Skipped changes are picked up by the next
+# frame, so a bar holds its colour through a fast strobe.
+LIGHT_MIN_INTERVAL = 0.5
+SETTLE_SECONDS = 1.0
+VERIFY_SECONDS = 3.0
+RESTORE_ATTEMPTS = 3
 
 
 class ShowRunner:
@@ -106,6 +114,8 @@ class ShowRunner:
         strip_snapshot = {s: self._source_state(s) for s in strips}
         strip_state = {s: StripState() for s in strips}
         light_last: dict[str, Look] = {}
+        light_sent_at: dict[str, float] = {}
+        self._light_tasks: set[asyncio.Task] = set()
 
         # Connect before the clock starts, so the first frame isn't late.
         try:
@@ -114,11 +124,16 @@ class ShowRunner:
             raise HomeAssistantError(f"Could not reach the Cync mesh: {exc}") from exc
 
         async def apply(frame: Frame, repeat: int = 1) -> None:
+            now = time.monotonic()
             for light in lights:
                 look = frame.zones.get(light)
-                if look is not None and (look != light_last.get(light) or repeat > 1):
-                    light_last[light] = look
-                    self._set_light(light, look)
+                if look is None or (look == light_last.get(light) and repeat == 1):
+                    continue
+                if repeat == 1 and now - light_sent_at.get(light, -1e9) < LIGHT_MIN_INTERVAL:
+                    continue  # too soon for this light; a later frame catches up
+                light_last[light] = look
+                light_sent_at[light] = now
+                self._set_light(light, look)
             per_strip = [
                 strip_commands(mesh_ids[s], counts[s], strip_state[s], frame.zones[s])
                 for s in strips
@@ -138,6 +153,8 @@ class ShowRunner:
                 for s in strips:
                     strip_state[s] = StripState()
                 await apply(final, repeat=2)
+                if lights:
+                    await asyncio.sleep(LIGHT_MIN_INTERVAL)
         finally:
             if restore:
                 await self._restore(strips, lights, snapshot, strip_snapshot)
@@ -164,16 +181,18 @@ class ShowRunner:
     def _set_light(self, entity_id: str, look: Look) -> None:
         if not look.on:
             data: dict[str, Any] = {"entity_id": entity_id, "transition": 0}
-            self.hass.async_create_task(
-                self.hass.services.async_call("light", "turn_off", data, blocking=False)
-            )
+            self._track(self.hass.services.async_call("light", "turn_off", data, blocking=True))
             return
         data = {"entity_id": entity_id, "transition": 0, ATTR_BRIGHTNESS: look.brightness}
         if look.rgb is not None:
             data[ATTR_RGB_COLOR] = list(look.rgb)
-        self.hass.async_create_task(
-            self.hass.services.async_call("light", "turn_on", data, blocking=False)
-        )
+        self._track(self.hass.services.async_call("light", "turn_on", data, blocking=True))
+
+    def _track(self, coro: Any) -> None:
+        """Run a light command in the background, remembering it so the restore can wait."""
+        task = self.hass.async_create_task(coro)
+        self._light_tasks.add(task)
+        task.add_done_callback(self._light_tasks.discard)
 
     async def _restore(
         self,
@@ -182,6 +201,13 @@ class ShowRunner:
         snapshot: dict[str, State | None],
         strip_snapshot: dict[str, State | None],
     ) -> None:
+        # Let the show's last light commands finish first, or one can land
+        # after the restore and undo it.
+        pending = list(getattr(self, "_light_tasks", ()))
+        if pending:
+            await asyncio.wait(pending, timeout=10)
+        if lights:
+            await asyncio.sleep(SETTLE_SECONDS)
         for entity_id in lights:
             state = snapshot.get(entity_id)
             if state is not None:
@@ -197,13 +223,26 @@ class ShowRunner:
                 _LOGGER.warning("Could not restore %s after the show: %s", entity_id, exc)
 
     async def _restore_light(self, entity_id: str, state: State) -> None:
-        if state.state != STATE_ON:
-            data: dict[str, Any] = {"entity_id": entity_id, "transition": 0}
-            await self.hass.services.async_call("light", "turn_off", data, blocking=True)
-            return
-        await self.hass.services.async_call(
-            "light", "turn_on", {"entity_id": entity_id, "transition": 0, **light_attrs(state)}, blocking=True
-        )
+        """Put a light back, then check it really went back; retry if not."""
+        for _ in range(RESTORE_ATTEMPTS):
+            try:
+                if state.state != STATE_ON:
+                    await self.hass.services.async_call(
+                        "light", "turn_off", {"entity_id": entity_id, "transition": 0}, blocking=True
+                    )
+                else:
+                    await self.hass.services.async_call(
+                        "light",
+                        "turn_on",
+                        {"entity_id": entity_id, "transition": 0, **light_attrs(state)},
+                        blocking=True,
+                    )
+            except HomeAssistantError as exc:
+                _LOGGER.warning("Restoring %s failed: %s", entity_id, exc)
+            await asyncio.sleep(VERIFY_SECONDS)
+            if matches(self.hass.states.get(entity_id), state):
+                return
+        _LOGGER.warning("%s did not return to its pre-show state after %s tries", entity_id, RESTORE_ATTEMPTS)
 
     def _source_state(self, entity_id: str) -> State | None:
         """The existing (non Light-Sink) light for the same physical strip."""
@@ -228,6 +267,24 @@ class ShowRunner:
                 return state
             best = best or state
         return best
+
+
+def matches(now: State | None, want: State) -> bool:
+    """Whether a light is back where it was (on/off, brightness, white temperature)."""
+    if now is None:
+        return False
+    if (now.state == STATE_ON) != (want.state == STATE_ON):
+        return False
+    if want.state != STATE_ON:
+        return True
+    a, b = now.attributes, want.attributes
+    if abs((a.get(ATTR_BRIGHTNESS) or 0) - (b.get(ATTR_BRIGHTNESS) or 0)) > 5:
+        return False
+    if b.get(ATTR_COLOR_MODE) == ColorMode.COLOR_TEMP:
+        return a.get(ATTR_COLOR_MODE) == ColorMode.COLOR_TEMP and abs(
+            (a.get(ATTR_COLOR_TEMP_KELVIN) or 0) - (b.get(ATTR_COLOR_TEMP_KELVIN) or 0)
+        ) <= 60
+    return True
 
 
 def light_attrs(state: State) -> dict[str, Any]:
